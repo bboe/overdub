@@ -298,7 +298,7 @@ holds. `intercept` starts its turns.
 - A turn starts with `VoiceAssistantRequest` and no flags, so Home Assistant
   starts at speech to text. The audio goes as `VoiceAssistantAudio`, 16-bit
   little-endian PCM. `end` stops the run when the audio is done.
-  `VoiceAssistantRequest` with `start` false aborts it, and a cancelled turn
+  `VoiceAssistantRequest` with `start` false aborts it, and a canceled turn
   sends that.
 - Audio goes in messages of at most 8,000 samples, half a second. The relay
   can hold more than that before a turn starts, when the `Recognize` metadata

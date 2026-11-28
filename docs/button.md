@@ -233,7 +233,7 @@ SPCH-SIM_SimStateMachine:    ReadyState -> ListenState
 - Home Assistant drops an event whose type the listing did not advertise.
   `event_test.go` holds `actionEvents` to the four types `FirePress` sends.
 - The device class is `button`, and Home Assistant draws the icon from it, so
-  the entity sends no icon. It sends no `entity_category`: a categorised entity
+  the entity sends no icon. It sends no `entity_category`: a categorized entity
   is filed away from the device's controls.
 - The gestures are Home Assistant's `ButtonEventType` verbatim, from its
   architecture discussion 1377 (July 2026). Automations written for any other
@@ -300,7 +300,7 @@ SPCH-SIM_SimStateMachine:    ReadyState -> ListenState
   plays once per press, not once per gesture: 4 presses are 4 chimes and one
   `multi_press_end`. It plays only for the action button, and only in
   intercept.
-- Gestures go out from whichever goroutine recognised them: the gap timer, the
+- Gestures go out from whichever goroutine recognized them: the gap timer, the
   hold timer, or the read loop. `FirePress` holds the server lock only to queue
   a frame per subscriber, so mute through the read loop is not measurably
   delayed. A queue in between would drop presses it cannot take.

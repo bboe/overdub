@@ -377,7 +377,7 @@ one at a time, as there is one player.
   141. The mapping was then placed again 3 times in 15 seconds, and the stream
   stayed off until the next one. A switch with the output already awake read
   141.
-- A server that honours the Dot's `format` replaces the stream instead. The
+- A server that honors the Dot's `format` replaces the stream instead. The
   Dot asks for 48 kHz once the speaker goes, and the new stream is placed
   afresh. Twice it was placed at 142 and 143 ms and played on.
 - That costs about 1 second of audio at each disconnect: the new streams were
@@ -618,7 +618,7 @@ I/PuffinApp( 1003): [e:5f] FocusManager:releaseChannel:channelName=Dialog
   Home Assistant can leave after it sent the URL, for example.
 - It does not play when a command worked and the pipeline had nothing to
   say.
-- It does not play for a turn Alexa cancelled, by a barge-in, a tap or a new
+- It does not play for a turn Alexa canceled, by a barge-in, a tap or a new
   wake word. That turn's answer is not played either, so it does not talk
   over what came next.
 - It does not play for a wake word heard while the last turn is still

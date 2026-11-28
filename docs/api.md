@@ -234,7 +234,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   from its class as a pair of icons, one per state. A device-sent icon replaces
   both with one that never changes.
 - A sensor with neither class nor icon is drawn as `mdi:eye`. No class fits a
-  volume percentage: Home Assistant's `volume` measures litres. So the volume
+  volume percentage: Home Assistant's `volume` measures liters. So the volume
   sensors carry an icon.
 - Icon field numbers differ per message: 5 on a sensor and a switch, 8 on a
   binary sensor.

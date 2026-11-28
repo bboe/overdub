@@ -6,11 +6,11 @@ does not own.
 
 Source distribution needs nothing beyond this file. A COMPILED overdub is
 different: the packages below are linked into the binary, and clause 2 of each
-BSD licence among them asks that its copyright notice, conditions and disclaimer
+BSD license among them asks that its copyright notice, conditions and disclaimer
 travel with it. So ship this file alongside any binary you publish. The release
 tarball carries it, beside LICENSE.txt.
 
-go.mod and go.sum are the authority on versions. Each licence below is copied
+go.mod and go.sum are the authority on versions. Each license below is copied
 verbatim, from the module's own LICENSE or, for what the NDK links in, from the
 NDK's own NOTICE.
 
@@ -59,7 +59,7 @@ golang.org/x/text   -- the name handling x/net/http2 reaches through
 the Go standard library and runtime, which every Go binary links in
 BSD-3-Clause
 
-All four carry the same licence, which is reproduced once below. The Go
+All four carry the same license, which is reproduced once below. The Go
 distribution's own LICENSE is this same text, under this same copyright.
 
 Copyright 2009 The Go Authors.
@@ -137,8 +137,8 @@ libclang_rt.builtins-arm-android.a. Go's runtime defines none of those three.
 compiler-rt is Apache-2.0 WITH LLVM-exception, and the exception says that
 portions embedded into object form as a result of compiling may be
 redistributed without complying with sections 4(a), 4(b) and 4(d) -- which are
-the copy-of-the-licence and NOTICE requirements. So they are named here and
-their licence is not reproduced.
+the copy-of-the-license and NOTICE requirements. So they are named here and
+their license is not reproduced.
 
 ---------------------------------------------------------------------------
 github.com/mewkiz/flac -- the FLAC decoder in internal/sendspin/flac.go
@@ -151,7 +151,7 @@ linker drops it.
 
 ---------------------------------------------------------------------------
 golang.org/x/sys is required indirectly by go.mod and carries this same Go
-Authors licence. It is not linked into the ARM build: the binary's own build
+Authors license. It is not linked into the ARM build: the binary's own build
 info does not list it, and it contributes no symbols.
 
 The Go repositories also ship a separate PATENTS grant. Clause 2 asks for the

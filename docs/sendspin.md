@@ -2,7 +2,7 @@
 
 Sendspin is the multi-room audio protocol Music Assistant uses as its native
 playback provider. `internal/sendspin` implements the **client** side, so the
-Dot joins a synchronised group.
+Dot joins a synchronized group.
 
 - Spec: github.com/Sendspin/spec, pinned at commit `8fc2f8f` (2026-09-12). Read
   the spec for what the protocol says. This page carries what was measured and
@@ -792,7 +792,7 @@ stay valid.
   microseconds, never epoch time.
 - The filter is **a port of the reference**, constants included: a 2-D Kalman
   filter over offset and drift with adaptive forgetting. The spec makes it
-  normative, because the server plans for that error behaviour. Converged: 2
+  normative, because the server plans for that error behavior. Converged: 2
   measurements and a finite covariance.
 - The Dot's clock is Go's monotonic reading, which NTP slews. `aiosendspin`
   prefers `CLOCK_MONOTONIC_RAW`. The kernel caps slew at about 500 ppm, and it
@@ -1032,7 +1032,7 @@ Each is refused, and each has a test that fails without it.
   `AudioContext.outputLatency`. The browser was also sent FLAC stereo, the Dots
   PCM mono, before the Dots took FLAC and stereo.
 - To resolve it: nudge `CONF_SENDSPIN_STATIC_DELAY` until aligned, which sizes
-  the gap but not its owner. 1 metre of path difference is 2.9 ms.
+  the gap but not its owner. 1 meter of path difference is 2.9 ms.
 - Measured with a microphone: each speaker in its own group, the same chirp
   scheduled 0.3 seconds apart on one server clock, a matched filter on the
   recording. 2 Dots on their speakers played 4.5 ms apart, within 0.5 ms over

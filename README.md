@@ -190,10 +190,10 @@ defends against.
 - [Rooting](https://github.com/bboe/firebreak/blob/main/docs/rooting.md):
   firebreak's record of each step, in its own repository
 
-## Licence
+## License
 
 - BSD 2-Clause; [LICENSE.txt](LICENSE.txt) carries the terms.
-- The chime is original to this repository and covered by the same licence.
+- The chime is original to this repository and covered by the same license.
   `internal/audio/chime.go` renders it at startup from 2 sine tones, 880 Hz
   then 1320 Hz.
 - This repository contains no Amazon code. The Amazon names it carries identify

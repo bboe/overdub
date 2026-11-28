@@ -459,12 +459,12 @@ before it writes.
   the signature binds the hash to a version. A signed older release cannot
   pass for a newer one only while the daemon checks both halves: that the name
   it finds is the tag it fetched, and that the tag is newer than its own.
-- `THIRD-PARTY.txt` is in the tarball because the licences compiled into the
+- `THIRD-PARTY.txt` is in the tarball because the licenses compiled into the
   binary ask for it there. Source distribution does not need it.
 - The tarball carries no rooting script: rooting is firebreak's. Nothing
   runs the tarball's copies, so `deploy/package.sh` lists the tarball and
   checks that each of its 3 scripts is there and executable, and that the
-  binary, the `.rc` file and both licence files are there.
+  binary, the `.rc` file and both license files are there.
 - `deploy/package.sh` builds the tarballs, `release.json`'s copy and
   `SHA256SUMS`. The release job runs it with the tag, and the build job runs it
   on every pull request with `v0.0.0-ci`. So a packaging mistake fails the pull

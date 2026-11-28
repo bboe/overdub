@@ -9,7 +9,7 @@
   `armeabi-v7a`: biscuit and radar on an `armv7l` kernel, donut on an arm64
   one (`armv8l`).
 - `struct input_event` is 16 bytes there and 24 bytes in a 64-bit userspace. A
-  wrong-arch build would desynchronise every evdev read, not fail.
+  wrong-arch build would desynchronize every evdev read, not fail.
 - `internal/evdev` asserts an 8-byte `syscall.Timeval` at compile time, so a
   64-bit build does not compile. The guard is on word size, not architecture:
   `GOARCH=386` compiles and passes, and nothing here runs on it.
@@ -61,7 +61,7 @@
   Everything else is hand-rolled where that is checkable in isolation,
   including the protobuf in `internal/esphome/proto.go`.
 
-| dependency | why | licence | linked | size |
+| dependency | why | license | linked | size |
 |---|---|---|---|---|
 | `github.com/flynn/noise` | the Noise handshake | BSD-3-Clause | yes | -- |
 | `golang.org/x/crypto` | the Noise ciphers | BSD-3-Clause | yes | -- |
@@ -97,14 +97,14 @@
   too. Only its decoder is linked: its 3 indirect modules serve the encoder, and
   the binary holds no symbol from them. docs/sendspin.md has its 2 traps.
 
-## Licences
+## Licenses
 
 - BSD clause 2 asks that the notices travel with a binary. `THIRD-PARTY.txt`
   carries them, and the release tarball includes it.
 - The NDK's clang does the link, because of cgo. It embeds Bionic's startup
   objects (`_start`, `__libc_init`), whose BSD-2-Clause notice is reproduced.
 - It also embeds compiler-rt's ARM division builtins. compiler-rt is named but
-  its licence is not reproduced: the LLVM exception waives sections 4(a), 4(b)
+  its license is not reproduced: the LLVM exception waives sections 4(a), 4(b)
   and 4(d) for code embedded by compiling it.
 - Bionic's libc is not in the binary. `libc.so`, `libdl.so` and `liblog.so`
   are `NEEDED` entries the device resolves. `libmixerAPI.so` and

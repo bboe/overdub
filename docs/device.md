@@ -83,17 +83,17 @@ on without a cable.
   warning.
 - The fix is firebreak's lock, done on the running Dot to both slots:
   `ro.adb.secure=1` in `default.prop`, and the rooting computer's
-  `adbkey.pub` as `/adb_keys`, `0644`, labelled `adb_keys_file`. It takes
+  `adbkey.pub` as `/adb_keys`, `0644`, labeled `adb_keys_file`. It takes
   effect at the next boot. docs/usage.md has the commands.
 - firebreak writes these from TWRP, where SELinux is permissive. On the
-  running Dot it enforces, and `/` is labelled `rootfs`, so every file
+  running Dot it enforces, and `/` is labeled `rootfs`, so every file
   created there is refused: `avc: denied { associate } ... scontext=
   u:object_r:rootfs:s0 tcontext=u:object_r:labeledfs:s0`. `sed -i` fails
   too, because it writes a temporary file. Setting `fscreate` from the shell
   did not take.
 - So `default.prop` is rewritten in place, `cat new > /default.prop`, which
   creates nothing. The key is created in `/system`, on the same partition,
-  labelled with `chcon`, and moved to `/adb_keys`: a rename makes no new
+  labeled with `chcon`, and moved to `/adb_keys`: a rename makes no new
   inode. The other slot, mounted read-write under `/data/local/tmp`, carries
   the same labels and takes the same steps.
 - With `ro.adb.secure=1` and no key adbd can read, adb is shut after the
@@ -232,5 +232,5 @@ microphone and mutes it.
   is one sysfs file.
 - Muting needs only the API key; unmuting needs a hand on the Dot.
 - No `entity_category`. The selects are `config` because they change what the
-  daemon does with a key; this is the microphone, and a categorised entity is
+  daemon does with a key; this is the microphone, and a categorized entity is
   filed away from the controls.
