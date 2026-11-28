@@ -249,6 +249,10 @@ holds. `intercept` starts its turns.
   little-endian PCM. `end` stops the run when the audio is done.
   `VoiceAssistantRequest` with `start` false aborts it, and a cancelled turn
   sends that.
+- Audio goes in messages of at most 8,000 samples, half a second. The relay
+  can hold more than that before a turn starts, when the `Recognize` metadata
+  arrives late: 1.25 seconds once went as one 40,004-byte message, over the
+  32,748-byte frame, and the daemon dropped Home Assistant's connection.
 - The speech ends at `STT_VAD_END` or `STT_END`. The run ends at `RUN_END` or
   an `ERROR`.
 - Events carry no run id, and Home Assistant sends `RUN_END` after an

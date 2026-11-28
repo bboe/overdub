@@ -2,6 +2,7 @@ package esphome
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"testing"
@@ -404,5 +405,38 @@ func TestASupersededTurnSendsNothingToTheNewSubscriber(t *testing.T) {
 	}
 	if len(other.out) != 0 {
 		t.Error("the new subscriber got the old turn's audio")
+	}
+}
+
+func TestLongAudioIsSplitIntoMessagesThatFitAFrame(t *testing.T) {
+	s, c := satelliteServer(t)
+	turn, err := s.StartTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer turn.Close()
+	sent(t, c, msgVoiceRequest)
+	pcm := make([]int16, 20000)
+	for i := range pcm {
+		pcm[i] = int16(i)
+	}
+	if err := turn.Send(pcm); err != nil {
+		t.Fatalf("sending 1.25 seconds of audio: %v", err)
+	}
+	var got []byte
+	for len(got) < len(pcm)*2 {
+		data, ok := fieldOf(t, sent(t, c, msgVoiceAudio), 1)
+		if !ok {
+			t.Fatal("an audio message without data")
+		}
+		if len(data.data) > maxNoiseMessage/2 {
+			t.Fatalf("one message carried %d bytes of audio", len(data.data))
+		}
+		got = append(got, data.data...)
+	}
+	for i := range pcm {
+		if v := int16(binary.LittleEndian.Uint16(got[i*2:])); v != pcm[i] {
+			t.Fatalf("sample %d came out %d, want %d", i, v, pcm[i])
+		}
 	}
 }

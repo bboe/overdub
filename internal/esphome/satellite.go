@@ -39,6 +39,8 @@ const (
 	voiceEventVADEnd    = 12
 )
 
+const voiceChunk = 8000
+
 var errNoSatellite = errors.New("esphome: home assistant has not subscribed to voice")
 
 type Answer struct {
@@ -104,13 +106,20 @@ func (s *Server) StartTurn(ctx context.Context) (*Turn, error) {
 }
 
 func (t *Turn) Send(pcm []int16) error {
-	buf := make([]byte, len(pcm)*2)
-	for i, v := range pcm {
-		binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+	for len(pcm) > 0 {
+		n := min(len(pcm), voiceChunk)
+		buf := make([]byte, n*2)
+		for i, v := range pcm[:n] {
+			binary.LittleEndian.PutUint16(buf[i*2:], uint16(v))
+		}
+		var msg pb
+		msg.sub(1, buf) // data
+		if err := t.sendIfCurrent(msgVoiceAudio, msg.b); err != nil {
+			return err
+		}
+		pcm = pcm[n:]
 	}
-	var msg pb
-	msg.sub(1, buf) // data
-	return t.sendIfCurrent(msgVoiceAudio, msg.b)
+	return nil
 }
 
 func (t *Turn) End() error {
