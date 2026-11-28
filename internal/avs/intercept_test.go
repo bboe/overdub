@@ -60,6 +60,7 @@ type fakeTurn struct {
 	got      []int16
 	ended    bool
 	closed   bool
+	hold     bool
 	endAfter int
 
 	begun    sync.Once
@@ -90,8 +91,11 @@ func (f *fakeTurn) Send(pcm []int16) error {
 func (f *fakeTurn) End() error {
 	f.mu.Lock()
 	f.ended = true
+	hold := f.hold
 	f.mu.Unlock()
-	f.finish()
+	if !hold {
+		f.finish()
+	}
 	return nil
 }
 
@@ -99,15 +103,28 @@ func (f *fakeTurn) begin() { f.begun.Do(func() { close(f.talking) }) }
 
 func (f *fakeTurn) hear() {
 	f.begin()
-	f.heard.Do(func() { close(f.speech) })
+	f.stop()
 }
+
+func (f *fakeTurn) stop() { f.heard.Do(func() { close(f.speech) }) }
 
 func (f *fakeTurn) SpeechStarted() <-chan struct{} { return f.talking }
 
-func (f *fakeTurn) finish()                      { f.hear(); f.finished.Do(func() { close(f.done) }) }
+func (f *fakeTurn) finish()                      { f.stop(); f.finished.Do(func() { close(f.done) }) }
 func (f *fakeTurn) SpeechEnded() <-chan struct{} { return f.speech }
 func (f *fakeTurn) Done() <-chan struct{}        { return f.done }
-func (f *fakeTurn) Await() esphome.Answer        { <-f.done; return f.answer }
+func (f *fakeTurn) Await() esphome.Answer {
+	<-f.done
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.answer
+}
+
+func (f *fakeTurn) isClosed() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closed
+}
 
 func (f *fakeTurn) Close() error {
 	f.mu.Lock()
@@ -156,6 +173,7 @@ func intercepting(t *testing.T, turn *fakeTurn, startErr error) (*http.Client, *
 			close(done)
 			return done, nil
 		},
+		Fail: func() { played = append(played, "error tone") },
 	})
 	r.Intercept(true)
 	return client, r, amazon, &played
@@ -308,16 +326,17 @@ func TestAFailedTurnNeverReachesAmazon(t *testing.T) {
 	if got := amazon.got(); len(got) != 0 {
 		t.Errorf("Amazon got %d requests for a turn home assistant failed", len(got))
 	}
-	if len(names) == 0 || names[len(names)-1] != "RequestProcessingCompleted" || len(*played) != 0 {
-		t.Errorf("got %q and played %q; want the turn closed with nothing said", names, *played)
+	if len(names) == 0 || names[len(names)-1] != "RequestProcessingCompleted" ||
+		strings.Join(*played, "|") != "error tone" {
+		t.Errorf("got %q and played %q; want the turn closed with the error tone", names, *played)
 	}
-	if !turn.closed {
+	if !turn.isClosed() {
 		t.Error("the failed turn was not closed")
 	}
 }
 
 func TestWithNoSatelliteTheTurnEndsUnanswered(t *testing.T) {
-	client, _, amazon, _ := intercepting(t, nil, errors.New("not subscribed"))
+	client, _, amazon, played := intercepting(t, nil, errors.New("not subscribed"))
 	pr, pw := io.Pipe()
 	defer pw.Close()
 	go pw.Write([]byte(uploadPart("metadata", "application/json", recognize("640")) +
@@ -328,6 +347,9 @@ func TestWithNoSatelliteTheTurnEndsUnanswered(t *testing.T) {
 	}
 	if got := amazon.got(); len(got) != 0 {
 		t.Errorf("Amazon got %d requests with no satellite", len(got))
+	}
+	if strings.Join(*played, "|") != "error tone" {
+		t.Errorf("played %q with no satellite, want the error tone", *played)
 	}
 }
 
@@ -397,9 +419,190 @@ func TestTheAudioPartIsPassedOnWhateverTheChunking(t *testing.T) {
 	}
 }
 
+type tones struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (c *tones) play() {
+	c.mu.Lock()
+	c.n++
+	c.mu.Unlock()
+}
+
+func (c *tones) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.n
+}
+
+func answering(t *testing.T, turn *fakeTurn, announce func(string) (<-chan struct{}, error)) (*http.Client, *tones) {
+	t.Helper()
+	client, heard, _ := answeringWith(t, func(context.Context) (Turn, error) { return turn, nil }, announce)
+	return client, heard
+}
+
+type closingDecoder struct {
+	fakeDecoder
+	closed chan struct{}
+}
+
+func (d closingDecoder) Close() { close(d.closed) }
+
+func answeringWith(t *testing.T, start func(context.Context) (Turn, error),
+	announce func(string) (<-chan struct{}, error)) (*http.Client, *tones, *Relay) {
+	t.Helper()
+	client, r := proxied(t, (&amazonLog{}).handler())
+	r.decoder = func() (decoder, error) { return fakeDecoder{}, nil }
+	heard := &tones{}
+	r.UseAnswerer(Answerer{Start: start, Announce: announce, Fail: heard.play})
+	r.Intercept(true)
+	return client, heard, r
+}
+
+func abortsOnItsContext(turn *fakeTurn) func(context.Context) (Turn, error) {
+	return func(ctx context.Context) (Turn, error) {
+		go func() {
+			<-ctx.Done()
+			turn.mu.Lock()
+			turn.answer.Err = ctx.Err()
+			turn.mu.Unlock()
+			turn.finish()
+		}()
+		return turn, nil
+	}
+}
+
+func runTurn(t *testing.T, client *http.Client) []string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	body := uploadPart("metadata", "application/json", recognize("0")) +
+		uploadPart("audio", "application/octet-stream", packets(8)) + "\r\n--" + uploadBoundary + "--\r\n"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+Endpoint+eventsPath, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+uploadBoundary)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var names []string
+	for d := range directives(t, resp) {
+		names = append(names, d.name)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the turn did not end within 10 seconds")
+	}
+	return names
+}
+
+func TestAnAnswerThatCameWithAnErrorIsSpokenWithoutTheTone(t *testing.T) {
+	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{URL: "http://ha/a.flac", Err: errors.New("left after the answer")})
+	var played []string
+	client, heard := answering(t, turn, func(url string) (<-chan struct{}, error) {
+		played = append(played, url)
+		done := make(chan struct{})
+		close(done)
+		return done, nil
+	})
+	runTurn(t, client)
+	if len(played) != 1 || heard.count() != 0 {
+		t.Errorf("played %q and %d tones; an answer that arrived is spoken, with no error tone", played, heard.count())
+	}
+}
+
+func TestAnAnswerThatCannotPlayGetsTheTone(t *testing.T) {
+	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{URL: "ftp://ha/a.flac"})
+	client, heard := answering(t, turn, func(string) (<-chan struct{}, error) {
+		return nil, errors.New("clip: the url is not http or https")
+	})
+	runTurn(t, client)
+	if heard.count() != 1 {
+		t.Errorf("played %d tones for an answer the clip player refused; want the error tone", heard.count())
+	}
+}
+
+func TestATurnAlexaAbandonsGetsNoTone(t *testing.T) {
+	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{})
+	turn.hold = true
+	client, heard, r := answeringWith(t, abortsOnItsContext(turn), nil)
+	returned := make(chan struct{})
+	r.decoder = func() (decoder, error) { return closingDecoder{closed: returned}, nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+Endpoint+eventsPath,
+		strings.NewReader(uploadPart("metadata", "application/json", recognize("0"))+
+			uploadPart("audio", "application/octet-stream", packets(8))+"\r\n--"+uploadBoundary+"--\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+uploadBoundary)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	ds := directives(t, resp)
+	next(t, ds)
+	next(t, ds)
+	cancel()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the handler did not return after Alexa cancelled")
+	}
+	if heard.count() != 0 {
+		t.Errorf("played %d tones for a turn Alexa cancelled; want none", heard.count())
+	}
+}
+
+func TestACommandWithNothingToSayIsSilent(t *testing.T) {
+	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{Transcript: "turn on the light"})
+	client, heard := answering(t, turn, nil)
+	runTurn(t, client)
+	if heard.count() != 0 {
+		t.Errorf("played %d tones after a command that worked but said nothing; want none", heard.count())
+	}
+}
+
+func TestAWakeWordDuringABusyTurnIsSilent(t *testing.T) {
+	client, heard, _ := answeringWith(t, func(context.Context) (Turn, error) {
+		return nil, esphome.ErrTurnRunning
+	}, nil)
+	runTurn(t, client)
+	if heard.count() != 0 {
+		t.Errorf("played %d tones for a wake word while a turn was closing; want none", heard.count())
+	}
+}
+
+func TestAWakeWordWithNothingAfterItIsSilent(t *testing.T) {
+	turn := newFakeTurn(0, esphome.Answer{Code: "stt-no-text-recognized", Err: errors.New("No text recognized")})
+	client, heard := answering(t, turn, nil)
+	if names := runTurn(t, client); len(names) == 0 || names[len(names)-1] != "RequestProcessingCompleted" {
+		t.Errorf("got %q, want the turn closed", names)
+	}
+	if heard.count() != 0 {
+		t.Errorf("played %d tones when nobody spoke after the wake word; Amazon ends that turn silently", heard.count())
+	}
+}
+
+func TestATurnHomeAssistantNeverFinishesGetsTheTone(t *testing.T) {
+	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{})
+	turn.hold = true
+	client, heard, r := answeringWith(t, abortsOnItsContext(turn), nil)
+	r.turnLimit = 300 * time.Millisecond
+	runTurn(t, client)
+	if heard.count() != 1 {
+		t.Errorf("played %d tones when home assistant never answered; want the error tone", heard.count())
+	}
+}
+
 func timeToEnd(t *testing.T, turn *fakeTurn, quiet, whole time.Duration) time.Duration {
 	t.Helper()
-	client, r, _, _ := intercepting(t, turn, nil)
+	client, _, r := answeringWith(t, func(context.Context) (Turn, error) { return turn, nil }, nil)
 	r.quietLimit, r.listenLimit = quiet, whole
 	pr, pw := io.Pipe()
 	defer pw.Close()
@@ -425,5 +628,15 @@ func TestSpeechRunsPastTheQuietLimitToTheListenLimit(t *testing.T) {
 	turn.begin()
 	if took := timeToEnd(t, turn, 200*time.Millisecond, 900*time.Millisecond); took < 800*time.Millisecond || took > 3*time.Second {
 		t.Errorf("a capture with speech still going ran %v; want it to reach the listen limit, 900ms", took)
+	}
+}
+
+func TestSpeechHomeAssistantCouldNotMakeOutGetsTheTone(t *testing.T) {
+	turn := newFakeTurn(0, esphome.Answer{Code: "stt-no-text-recognized", Err: errors.New("No text recognized")})
+	turn.begin()
+	client, heard := answering(t, turn, nil)
+	runTurn(t, client)
+	if heard.count() != 1 {
+		t.Errorf("played %d tones when someone spoke and home assistant made out nothing; want the error tone", heard.count())
 	}
 }

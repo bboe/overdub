@@ -44,6 +44,7 @@ type Relay struct {
 	intercepting atomic.Bool
 	answer       Answerer
 	decoder      func() (decoder, error)
+	turnLimit    time.Duration
 	quietLimit   time.Duration
 	listenLimit  time.Duration
 }
@@ -56,6 +57,7 @@ func New(addr, target string, cert tls.Certificate, dial func(ctx context.Contex
 		addr:        addr,
 		said:        make(chan string, saidQueue),
 		decoder:     openOpus,
+		turnLimit:   turnLimit,
 		quietLimit:  quietLimit,
 		listenLimit: listenLimit,
 		target:      target,

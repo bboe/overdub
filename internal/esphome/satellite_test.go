@@ -199,8 +199,9 @@ func TestAPipelineErrorEndsTheTurn(t *testing.T) {
 	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventRunStart))
 	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventError, "code", "stt-no-text-recognized", "message", "No text"))
 	got := awaitWithin(t, turn)
-	if got.Err == nil || !strings.Contains(got.Err.Error(), "stt-no-text-recognized") {
-		t.Errorf("got %v, want the pipeline's error code", got.Err)
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "stt-no-text-recognized") ||
+		got.Code != "stt-no-text-recognized" {
+		t.Errorf("got %v and code %q, want the pipeline's error code in both", got.Err, got.Code)
 	}
 	select {
 	case <-turn.SpeechEnded():
@@ -463,6 +464,23 @@ func TestSpeechStartingIsPassedOn(t *testing.T) {
 	select {
 	case <-turn.SpeechEnded():
 		t.Error("speech starting also ended it")
+	default:
+	}
+}
+
+func TestAFailedTurnDoesNotClaimSpeechStarted(t *testing.T) {
+	s, c := satelliteServer(t)
+	turn, err := s.StartTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer turn.Close()
+	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventRunStart))
+	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventError, "code", "stt-no-text-recognized", "message", "No text"))
+	awaitWithin(t, turn)
+	select {
+	case <-turn.SpeechStarted():
+		t.Error("an error with no STT_VAD_START claimed speech started")
 	default:
 	}
 }
