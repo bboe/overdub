@@ -202,10 +202,59 @@ satellite, and Amazon never sees it.
 - The audio goes to Home Assistant as 16 kHz PCM, 100 ms at a time, from the
   end of the wake word. A tap or a follow-up has no wake word, and goes whole.
 - The capture ends when Home Assistant hears the end of speech, when the
-  pipeline ends, when the Dot ends the upload, or after 10 seconds. The relay
-  then answers the upload with `SetEndOfSpeechOffset`, counted from the start
-  of the audio, and `RequestProcessingStarted`, and the Dot closes the
-  upload.
+  pipeline ends, or when the Dot ends the upload. The relay then answers the
+  upload with `SetEndOfSpeechOffset`, counted from the start of the audio, and
+  `RequestProcessingStarted`, and the Dot closes the upload.
+- If Home Assistant has heard no speech start (`STT_VAD_START`) in 7.3
+  seconds, the relay ends the capture, as Amazon does. Once speech starts,
+  Home Assistant's silence detection decides: 0.7 seconds of silence by
+  default, 1.25 relaxed and 0.25 aggressive, set by the Dot's
+  `finished_speaking_detection` select (`assist_pipeline/vad.py`).
+- Home Assistant caps a command at 15 seconds: its `VoiceCommandSegmenter`
+  has `timeout_seconds = 15.0`, counted from the start of the audio. A
+  71-word question spoken without a pause ended there twice, 15.3 and 15.9
+  seconds from the turn starting to the answer, with the first 300 or so
+  characters transcribed. Amazon has no such cap: it listened to a recorded
+  question for 20.7 seconds.
+- The relay's own cap, 17 seconds, is only for a detector that never
+  answers: Home Assistant's 15, with room for the audio starting after the
+  wake word and for the end event to arrive. A whole turn has 60, because
+  after listening come the conversation agent and the spoken answer, and an
+  LLM agent can take tens of seconds.
+- All of this assumes Home Assistant runs its own speech detection, which it
+  does when the speech-to-text engine sets `requires_external_vad`, the
+  default (Home Assistant Cloud, Whisper). A Wyoming engine that does its own
+  detection gets no `STT_VAD_START` and no `STT_VAD_END` from Home Assistant,
+  so the relay's 7.3-second limit would end every capture at 7.3 seconds. The
+  satellite cannot tell: Home Assistant does not pass the setting on.
+- A pause inside a question can end it early. A recorded 20-second question
+  with a pause of about a second between sentences ended at that pause in 4
+  of 7 plays, on both `default` and `relaxed`.
+- Amazon ends a turn with nothing said after the wake word by sending
+  `StopCapture`, and Alexa goes idle 0.2 to 0.3 seconds later. Timed from
+  PuffinApp entering `LISTENING`, over 30 turns that Home Assistant's text to
+  speech spoke from a nearby Echo:
+
+  | Echo | turns | shortest | median | longest |
+  |---|---|---|---|---|
+  | Echo Dot (2nd Generation) | 12 | 6.26 s | 7.45 s | 8.83 s |
+  | Echo (2nd Generation) | 12 | 6.54 s | 7.30 s | 8.43 s |
+  | Echo Dot (3rd Generation) | 6 | 6.96 s | 7.13 s | 7.24 s |
+
+  The spread suggests a silence detector, not a fixed clock. The median of
+  all 30 is 7.25 seconds.
+- When two Echos hear one wake word, Amazon lets one answer and sends the
+  other `StopCapture` about 1.1 seconds in. Those turns are not counted above.
+- Speech that stops part way ends the turn about a second later. "Alexa, what
+  is" was cut 1.71 to 2.72 seconds after `LISTENING`, with
+  `SetEndOfSpeechOffset` and `RequestProcessingStarted`, and answered.
+- Speech that goes on is not cut. A recorded question of about 20 seconds
+  kept Amazon listening for 20.73 and 20.75 seconds, the whole of it. A
+  synthesized one of about 10 seconds ended at 10.04 to 10.19 seconds, which
+  is where it stopped, not a cap.
+- Amazon's cloud also rejects some wake words about 1.1 seconds in, with the
+  same `StopCapture`, though no other Echo woke. The long question drew it
+  more often than short ones.
 - Each part is written with the next delimiter behind it. The Dot dispatches
   a part only when the delimiter after it arrives, so a part written alone
   would wait for the next one.
@@ -221,7 +270,7 @@ satellite, and Amazon never sees it.
   `SpeechFinished`, which Amazon answers with a 400 for a token it never
   issued. No `TurnOn` is sent either, so there is no follow-up without the
   wake word.
-- A turn has 30 seconds from its start to Home Assistant's answer, and the
+- A turn has 60 seconds from its start to Home Assistant's answer, and the
   answer has 2 minutes to play.
 - The log gives the length of what Home Assistant heard and said, not the
   words.

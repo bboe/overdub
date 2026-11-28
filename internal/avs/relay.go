@@ -44,6 +44,8 @@ type Relay struct {
 	intercepting atomic.Bool
 	answer       Answerer
 	decoder      func() (decoder, error)
+	quietLimit   time.Duration
+	listenLimit  time.Duration
 }
 
 func New(addr, target string, cert tls.Certificate, dial func(ctx context.Context, network, addr string) (net.Conn, error)) *Relay {
@@ -51,12 +53,14 @@ func New(addr, target string, cert tls.Certificate, dial func(ctx context.Contex
 		dial = (&net.Dialer{}).DialContext
 	}
 	return &Relay{
-		addr:    addr,
-		said:    make(chan string, saidQueue),
-		decoder: openOpus,
-		target:  target,
-		cert:    cert,
-		log:     untrustedlog.Log{Subject: "avs"},
+		addr:        addr,
+		said:        make(chan string, saidQueue),
+		decoder:     openOpus,
+		quietLimit:  quietLimit,
+		listenLimit: listenLimit,
+		target:      target,
+		cert:        cert,
+		log:         untrustedlog.Log{Subject: "avs"},
 		tr: &http2.Transport{
 			ReadIdleTimeout: idleTimeout,
 			PingTimeout:     pingTimeout,

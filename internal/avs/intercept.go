@@ -19,8 +19,9 @@ const (
 	eventsPath    = "/v20160207/events"
 	replyBoundary = "------abcde123"
 
-	maxListen   = 10 * time.Second
-	turnLimit   = 30 * time.Second
+	quietLimit  = 7300 * time.Millisecond
+	listenLimit = 17 * time.Second
+	turnLimit   = 60 * time.Second
 	answerLimit = 2 * time.Minute
 
 	sendSamples = opus.Rate / 10
@@ -29,6 +30,7 @@ const (
 type Turn interface {
 	Send(pcm []int16) error
 	End() error
+	SpeechStarted() <-chan struct{}
 	SpeechEnded() <-chan struct{}
 	Done() <-chan struct{}
 	Await() esphome.Answer
@@ -244,8 +246,11 @@ func (r *Relay) answerTurn(w http.ResponseWriter, req *http.Request, id int64, u
 	}
 	feed()
 
-	limit := time.NewTimer(maxListen)
-	defer limit.Stop()
+	quiet := time.NewTimer(r.quietLimit)
+	defer quiet.Stop()
+	whole := time.NewTimer(r.listenLimit)
+	defer whole.Stop()
+	started := t.SpeechStarted()
 	chunks := u.chunks
 listening:
 	for {
@@ -256,10 +261,16 @@ listening:
 			}
 			u.take(chunk)
 			feed()
+		case <-started:
+			quiet.Stop()
+			started = nil
 		case <-t.SpeechEnded():
 			break listening
-		case <-limit.C:
-			log.Printf("avs: req %d: no end of speech from home assistant in %v", id, maxListen)
+		case <-quiet.C:
+			log.Printf("avs: req %d: home assistant heard no speech in %v", id, r.quietLimit)
+			break listening
+		case <-whole.C:
+			log.Printf("avs: req %d: still speaking after %v, so the capture ends there", id, r.listenLimit)
 			break listening
 		}
 	}

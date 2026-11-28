@@ -440,3 +440,29 @@ func TestLongAudioIsSplitIntoMessagesThatFitAFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestSpeechStartingIsPassedOn(t *testing.T) {
+	s, c := satelliteServer(t)
+	turn, err := s.StartTurn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer turn.Close()
+	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventRunStart))
+	select {
+	case <-turn.SpeechStarted():
+		t.Fatal("speech started before home assistant said so")
+	default:
+	}
+	handleWithin(t, s, c, msgVoiceEvent, voiceEvent(voiceEventVADStart))
+	select {
+	case <-turn.SpeechStarted():
+	case <-time.After(time.Second):
+		t.Fatal("STT_VAD_START did not start the speech")
+	}
+	select {
+	case <-turn.SpeechEnded():
+		t.Error("speech starting also ended it")
+	default:
+	}
+}

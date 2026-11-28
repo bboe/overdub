@@ -36,6 +36,7 @@ const (
 	voiceEventIntentEnd = 6
 	voiceEventTTSStart  = 7
 	voiceEventTTSEnd    = 8
+	voiceEventVADStart  = 11
 	voiceEventVADEnd    = 12
 )
 
@@ -54,6 +55,8 @@ type Turn struct {
 	srv  *Server
 	conn *conn
 
+	begun    sync.Once
+	started  chan struct{}
 	heard    sync.Once
 	ended    chan struct{}
 	finished sync.Once
@@ -86,7 +89,8 @@ func (s *Server) StartTurn(ctx context.Context) (*Turn, error) {
 		s.mu.Unlock()
 		return nil, errors.New("esphome: a turn is already running")
 	}
-	t := &Turn{srv: s, conn: s.voiceConn, ended: make(chan struct{}), done: make(chan struct{})}
+	t := &Turn{srv: s, conn: s.voiceConn, started: make(chan struct{}), ended: make(chan struct{}),
+		done: make(chan struct{})}
 	var req pb
 	req.boolean(1, true) // start
 	if err := s.send(t.conn, msgVoiceRequest, req.b); err != nil {
@@ -127,6 +131,8 @@ func (t *Turn) End() error {
 	msg.boolean(2, true) // end
 	return t.sendIfCurrent(msgVoiceAudio, msg.b)
 }
+
+func (t *Turn) SpeechStarted() <-chan struct{} { return t.started }
 
 func (t *Turn) SpeechEnded() <-chan struct{} { return t.ended }
 
@@ -185,7 +191,12 @@ func (t *Turn) fail(err error) {
 	t.finish()
 }
 
-func (t *Turn) hear() { t.heard.Do(func() { close(t.ended) }) }
+func (t *Turn) begin() { t.begun.Do(func() { close(t.started) }) }
+
+func (t *Turn) hear() {
+	t.begin()
+	t.heard.Do(func() { close(t.ended) })
+}
 
 func (t *Turn) finish() {
 	t.hear()
@@ -220,6 +231,8 @@ func (t *Turn) event(kind int, data map[string]string) {
 	}
 	t.mu.Unlock()
 	switch kind {
+	case voiceEventVADStart:
+		t.begin()
 	case voiceEventSTTEnd, voiceEventVADEnd:
 		t.hear()
 	case voiceEventError, voiceEventRunEnd:

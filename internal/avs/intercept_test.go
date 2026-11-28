@@ -62,6 +62,8 @@ type fakeTurn struct {
 	closed   bool
 	endAfter int
 
+	begun    sync.Once
+	talking  chan struct{}
 	heard    sync.Once
 	speech   chan struct{}
 	finished sync.Once
@@ -71,7 +73,7 @@ type fakeTurn struct {
 
 func newFakeTurn(endAfter int, answer esphome.Answer) *fakeTurn {
 	return &fakeTurn{endAfter: endAfter, answer: answer,
-		speech: make(chan struct{}), done: make(chan struct{})}
+		talking: make(chan struct{}), speech: make(chan struct{}), done: make(chan struct{})}
 }
 
 func (f *fakeTurn) Send(pcm []int16) error {
@@ -93,7 +95,15 @@ func (f *fakeTurn) End() error {
 	return nil
 }
 
-func (f *fakeTurn) hear()                        { f.heard.Do(func() { close(f.speech) }) }
+func (f *fakeTurn) begin() { f.begun.Do(func() { close(f.talking) }) }
+
+func (f *fakeTurn) hear() {
+	f.begin()
+	f.heard.Do(func() { close(f.speech) })
+}
+
+func (f *fakeTurn) SpeechStarted() <-chan struct{} { return f.talking }
+
 func (f *fakeTurn) finish()                      { f.hear(); f.finished.Do(func() { close(f.done) }) }
 func (f *fakeTurn) SpeechEnded() <-chan struct{} { return f.speech }
 func (f *fakeTurn) Done() <-chan struct{}        { return f.done }
@@ -384,5 +394,36 @@ func TestTheAudioPartIsPassedOnWhateverTheChunking(t *testing.T) {
 		if string(got) != audio {
 			t.Errorf("in %d-byte chunks the audio came out as %d bytes, want %d", size, len(got), len(audio))
 		}
+	}
+}
+
+func timeToEnd(t *testing.T, turn *fakeTurn, quiet, whole time.Duration) time.Duration {
+	t.Helper()
+	client, r, _, _ := intercepting(t, turn, nil)
+	r.quietLimit, r.listenLimit = quiet, whole
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	go pw.Write([]byte(uploadPart("metadata", "application/json", recognize("0")) +
+		uploadPart("audio", "application/octet-stream", packets(2))))
+	began := time.Now()
+	ds := directives(t, post(t, client, pr))
+	if d := next(t, ds); d.name != "SetEndOfSpeechOffset" {
+		t.Fatalf("got %+v, want the capture ended", d)
+	}
+	return time.Since(began)
+}
+
+func TestNoSpeechEndsTheCaptureAtTheQuietLimit(t *testing.T) {
+	turn := newFakeTurn(0, esphome.Answer{})
+	if took := timeToEnd(t, turn, 200*time.Millisecond, 5*time.Second); took > 3*time.Second {
+		t.Errorf("a capture with no speech ran %v; want it ended at the quiet limit", took)
+	}
+}
+
+func TestSpeechRunsPastTheQuietLimitToTheListenLimit(t *testing.T) {
+	turn := newFakeTurn(0, esphome.Answer{})
+	turn.begin()
+	if took := timeToEnd(t, turn, 200*time.Millisecond, 900*time.Millisecond); took < 800*time.Millisecond || took > 3*time.Second {
+		t.Errorf("a capture with speech still going ran %v; want it to reach the listen limit, 900ms", took)
 	}
 }
