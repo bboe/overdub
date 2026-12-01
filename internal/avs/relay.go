@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -43,6 +44,7 @@ type Relay struct {
 
 	intercepting atomic.Bool
 	answer       Answerer
+	answering    sync.WaitGroup
 	decoder      func() (decoder, error)
 	turnLimit    time.Duration
 	quietLimit   time.Duration

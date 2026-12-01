@@ -239,7 +239,7 @@ func next(t *testing.T, ds <-chan directive) directive {
 
 func TestAnInterceptedTurnIsAnsweredWithoutAmazon(t *testing.T) {
 	turn := newFakeTurn(10*opus.FrameSamples, esphome.Answer{Transcript: "what time is it", URL: "http://ha/answer.flac"})
-	client, _, amazon, played := intercepting(t, turn, nil)
+	client, r, amazon, played := intercepting(t, turn, nil)
 
 	pr, pw := io.Pipe()
 	go func() {
@@ -256,6 +256,7 @@ func TestAnInterceptedTurnIsAnsweredWithoutAmazon(t *testing.T) {
 		}
 	}
 	pw.Close()
+	r.answering.Wait()
 
 	if got := amazon.got(); len(got) != 0 {
 		t.Errorf("Amazon got %d requests during an intercepted turn", len(got))
@@ -274,47 +275,75 @@ func TestAnInterceptedTurnIsAnsweredWithoutAmazon(t *testing.T) {
 	}
 }
 
-func TestCompletedWaitsForTheAnswerToEnd(t *testing.T) {
+func TestTheTurnEndsBeforeTheAnswerPlays(t *testing.T) {
 	turn := newFakeTurn(opus.FrameSamples, esphome.Answer{URL: "http://ha/answer.flac"})
 	amazon := &amazonLog{}
 	client, r := proxied(t, amazon.handler())
 	r.decoder = func() (decoder, error) { return fakeDecoder{}, nil }
 	playing := make(chan struct{})
+	started := make(chan struct{})
 	r.UseAnswerer(Answerer{
-		Start:    func(context.Context) (Turn, error) { return turn, nil },
-		Announce: func(string) (<-chan struct{}, error) { return playing, nil },
+		Start: func(context.Context) (Turn, error) { return turn, nil },
+		Announce: func(string) (<-chan struct{}, error) {
+			close(started)
+			return playing, nil
+		},
 	})
 	r.Intercept(true)
+	defer r.answering.Wait()
+	defer close(playing)
 
-	pr, pw := io.Pipe()
-	defer pw.Close()
-	go pw.Write([]byte(uploadPart("metadata", "application/json", recognize("0")) +
-		uploadPart("audio", "application/octet-stream", packets(8))))
-	resp := post(t, client, pr)
-	ds := directives(t, resp)
-	next(t, ds)
-	next(t, ds)
-	select {
-	case d := <-ds:
-		t.Fatalf("got %+v while the answer was still playing", d)
-	case <-time.After(300 * time.Millisecond):
+	if names := runTurn(t, client); len(names) == 0 || names[len(names)-1] != "RequestProcessingCompleted" {
+		t.Fatalf("got %q, want the turn completed while the answer has yet to finish", names)
 	}
-	turn.mu.Lock()
-	closed := turn.closed
-	turn.mu.Unlock()
-	if !closed {
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the answer did not play after the turn ended")
+	}
+	if !turn.isClosed() {
 		t.Error("the turn was still open while the answer played, so a wake word then would go to Amazon")
 	}
-	close(playing)
-	if d := next(t, ds); d.name != "RequestProcessingCompleted" {
-		t.Errorf("got %+v after the answer, want RequestProcessingCompleted", d)
+}
+
+func TestTheToneSoundsAfterTheTurnEnds(t *testing.T) {
+	for name, start := range map[string]func(context.Context) (Turn, error){
+		"declined": func(context.Context) (Turn, error) { return nil, errors.New("not subscribed") },
+		"failed": func(context.Context) (Turn, error) {
+			turn := newFakeTurn(0, esphome.Answer{Err: errors.New("no pipeline")})
+			turn.finish()
+			return turn, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, r := proxied(t, (&amazonLog{}).handler())
+			r.decoder = func() (decoder, error) { return fakeDecoder{}, nil }
+			sounding := make(chan struct{})
+			release := make(chan struct{})
+			r.UseAnswerer(Answerer{Start: start, Fail: func() {
+				close(sounding)
+				<-release
+			}})
+			r.Intercept(true)
+			defer r.answering.Wait()
+			defer close(release)
+
+			if names := runTurn(t, client); len(names) == 0 || names[len(names)-1] != "RequestProcessingCompleted" {
+				t.Fatalf("got %q, want the turn completed while the tone has yet to finish", names)
+			}
+			select {
+			case <-sounding:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the tone did not sound after the turn ended")
+			}
+		})
 	}
 }
 
 func TestAFailedTurnNeverReachesAmazon(t *testing.T) {
 	turn := newFakeTurn(0, esphome.Answer{Err: errors.New("no pipeline")})
 	turn.finish()
-	client, _, amazon, played := intercepting(t, turn, nil)
+	client, r, amazon, played := intercepting(t, turn, nil)
 
 	body := uploadPart("metadata", "application/json", recognize("640")) +
 		uploadPart("audio", "application/octet-stream", packets(6)) + "\r\n--" + uploadBoundary + "--\r\n"
@@ -323,6 +352,7 @@ func TestAFailedTurnNeverReachesAmazon(t *testing.T) {
 	for d := range ds {
 		names = append(names, d.name)
 	}
+	r.answering.Wait()
 	if got := amazon.got(); len(got) != 0 {
 		t.Errorf("Amazon got %d requests for a turn home assistant failed", len(got))
 	}
@@ -336,7 +366,7 @@ func TestAFailedTurnNeverReachesAmazon(t *testing.T) {
 }
 
 func TestWithNoSatelliteTheTurnEndsUnanswered(t *testing.T) {
-	client, _, amazon, played := intercepting(t, nil, errors.New("not subscribed"))
+	client, r, amazon, played := intercepting(t, nil, errors.New("not subscribed"))
 	pr, pw := io.Pipe()
 	defer pw.Close()
 	go pw.Write([]byte(uploadPart("metadata", "application/json", recognize("640")) +
@@ -345,6 +375,7 @@ func TestWithNoSatelliteTheTurnEndsUnanswered(t *testing.T) {
 	if d := next(t, ds); d.name != "RequestProcessingCompleted" || d.dialogID != "d1" {
 		t.Errorf("got %+v while the upload was still open; want RequestProcessingCompleted, which ends the capture", d)
 	}
+	r.answering.Wait()
 	if got := amazon.got(); len(got) != 0 {
 		t.Errorf("Amazon got %d requests with no satellite", len(got))
 	}
@@ -420,8 +451,9 @@ func TestTheAudioPartIsPassedOnWhateverTheChunking(t *testing.T) {
 }
 
 type tones struct {
-	mu sync.Mutex
-	n  int
+	mu   sync.Mutex
+	n    int
+	wait func()
 }
 
 func (c *tones) play() {
@@ -431,6 +463,7 @@ func (c *tones) play() {
 }
 
 func (c *tones) count() int {
+	c.wait()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.n
@@ -454,7 +487,7 @@ func answeringWith(t *testing.T, start func(context.Context) (Turn, error),
 	t.Helper()
 	client, r := proxied(t, (&amazonLog{}).handler())
 	r.decoder = func() (decoder, error) { return fakeDecoder{}, nil }
-	heard := &tones{}
+	heard := &tones{wait: r.answering.Wait}
 	r.UseAnswerer(Answerer{Start: start, Announce: announce, Fail: heard.play})
 	r.Intercept(true)
 	return client, heard, r
@@ -509,8 +542,8 @@ func TestAnAnswerThatCameWithAnErrorIsSpokenWithoutTheTone(t *testing.T) {
 		return done, nil
 	})
 	runTurn(t, client)
-	if len(played) != 1 || heard.count() != 0 {
-		t.Errorf("played %q and %d tones; an answer that arrived is spoken, with no error tone", played, heard.count())
+	if tones := heard.count(); len(played) != 1 || tones != 0 {
+		t.Errorf("played %q and %d tones; an answer that arrived is spoken, with no error tone", played, tones)
 	}
 }
 

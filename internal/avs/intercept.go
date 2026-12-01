@@ -310,17 +310,32 @@ listening:
 	if err := t.Close(); err != nil {
 		log.Printf("avs: req %d: %v", id, err)
 	}
-	switch {
-	case req.Context().Err() != nil:
-	case a.URL != "":
-		if !r.say(id, a.URL) {
+	r.complete(req, out, func() {
+		switch {
+		case a.URL != "":
+			if !r.say(id, a.URL) {
+				r.fail()
+			}
+		case a.Err != nil && (a.Code != noSpeech || spoke(t)):
 			r.fail()
 		}
-	case a.Err != nil && (a.Code != noSpeech || spoke(t)):
-		r.fail()
+	})
+}
+
+func (r *Relay) complete(req *http.Request, out *replyWriter, then func()) {
+	play := then != nil && req.Context().Err() == nil
+	if play {
+		r.answering.Add(1)
 	}
 	out.directive("InteractionModel", "RequestProcessingCompleted", map[string]any{})
 	out.close()
+	if !play {
+		return
+	}
+	go func() {
+		defer r.answering.Done()
+		then()
+	}()
 }
 
 func spoke(t Turn) bool {
@@ -341,12 +356,11 @@ func (r *Relay) fail() {
 func (r *Relay) decline(w http.ResponseWriter, req *http.Request, id int64, u *upload, why string, tone bool) {
 	go u.drain()
 	log.Printf("avs: req %d: %s; the turn ends unanswered", id, untrustedlog.Cut(why))
-	if tone && req.Context().Err() == nil {
-		r.fail()
+	var then func()
+	if tone {
+		then = r.fail
 	}
-	out := openReply(w, u.ev.dialogID)
-	out.directive("InteractionModel", "RequestProcessingCompleted", map[string]any{})
-	out.close()
+	r.complete(req, openReply(w, u.ev.dialogID), then)
 }
 
 func (r *Relay) say(id int64, url string) bool {

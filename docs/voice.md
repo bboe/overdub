@@ -264,10 +264,17 @@ satellite, and Amazon never sees it.
   answer plays. Held open, it made a wake word said during the answer find a
   turn already running, and that turn went to Amazon.
 - The answer is Home Assistant's FLAC, played by the clip player as an
-  announcement. `RequestProcessingCompleted` goes after it ends, so the Dot
-  shows Alexa thinking for the whole answer: on biscuit, PuffinApp went from
-  `THINKING` to `IDLE` 0.2 seconds after it, and 2.4 seconds after
-  `RequestProcessingStarted`.
+  announcement. `RequestProcessingCompleted` goes before it plays, and the
+  reply ends, so the answer and the error tone play after the turn, as
+  Amazon's do.
+- Sent after the answer, it kept the recognizer's hold on `Dialog` for the
+  whole answer. Alexa releases `Dialog` when the turn ends: on a donut, the
+  release came 12 ms after `RequestProcessingCompleted`. A clip ducks to 20%
+  under `Dialog` (docs/audio.md), so every answer and every error tone played
+  about 14 dB down.
+- So the ring shows Alexa thinking only until Home Assistant answers. A wake
+  word during the answer starts a new turn, and the answer plays on under it
+  at the ducked level.
 - No `Speak` is sent, so the Dot sends no `SpeechStarted` or
   `SpeechFinished`, which Amazon answers with a 400 for a token it never
   issued. No `TurnOn` is sent either, so there is no follow-up without the
