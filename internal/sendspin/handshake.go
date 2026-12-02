@@ -223,6 +223,9 @@ type Session struct {
 	roles      []string
 	activities []string
 
+	controlling sync.Mutex
+	controls    []string
+
 	streaming bool
 	flac      bool
 	rate      int

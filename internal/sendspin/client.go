@@ -144,6 +144,9 @@ type Client struct {
 	stating sync.Mutex
 	saving  sync.Mutex
 
+	grouping  sync.Mutex
+	groupFrom *Session
+
 	mu        sync.Mutex
 	held      *Session
 	heldReady bool
@@ -489,6 +492,12 @@ func (c *Client) run(nc net.Conn, ws *Conn, session *Session, name string) error
 	defer close(stop)
 
 	var noted noteSet
+	group, seen := "", ""
+	defer func() {
+		if group != "" {
+			c.noteGroup(session, "")
+		}
+	}()
 	play := playback{player: c.Player, say: c.Play.Printf, name: name,
 		held: c.heldDelay, gate: &session.streams}
 	defer play.stop()
@@ -562,6 +571,13 @@ func (c *Client) run(nc net.Conn, ws *Conn, session *Session, name string) error
 			if !holdsPlayer(roles) {
 				heard.done(c.Play, name)
 				play.stop()
+				if group != "" {
+					c.noteGroup(session, "")
+					group = ""
+				}
+			} else if seen != group {
+				c.noteGroup(session, seen)
+				group = seen
 			}
 			out, err := c.admit(nc, session, rankOf(session.activities, roles), len(roles) > 0,
 				available)
@@ -619,6 +635,15 @@ func (c *Client) run(nc net.Conn, ws *Conn, session *Session, name string) error
 			}
 			once("sendspin: group %q is %q", untrustedlog.Cut(g.GroupName),
 				untrustedlog.Cut(g.PlaybackState))
+			state := g.PlaybackState
+			if state != GroupPlaying {
+				state = GroupStopped
+			}
+			seen = state
+			if holdsPlayer(session.roles) && state != group {
+				c.noteGroup(session, state)
+				group = state
+			}
 		case typeServerTime:
 			got, err := session.clock.observe(payload, nowMicros())
 			if err != nil {
@@ -741,7 +766,14 @@ func (c *Client) run(nc net.Conn, ws *Conn, session *Session, name string) error
 				return err
 			}
 		case typeServerState:
-			once("sendspin: %q is not handled yet", untrustedlog.Cut(kind))
+			offered, ours, err := session.takeState(payload)
+			if err != nil {
+				return err
+			}
+			if ours {
+				once("sendspin: %q offers %s to this controller", name,
+					untrustedlog.Cut(strings.Join(offered, ",")))
+			}
 		default:
 			once("sendspin: ignoring %q", untrustedlog.Cut(kind))
 		}

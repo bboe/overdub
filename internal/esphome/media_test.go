@@ -609,17 +609,17 @@ func TestPlaybackIsReportedWhenItIsHeardRatherThanWhenItIsAskedFor(t *testing.T)
 		t.Fatalf("a play command was an error: %v", err)
 	}
 	wait()
-	if s.playing() {
+	if s.mediaState() == mediaStatePlaying {
 		t.Error("the player reported playing because a peer asked it to: nothing had reached " +
 			"the speaker yet, and a state nobody observed is a guess")
 	}
 
 	s.NotePlayback(true)
-	if !s.playing() {
+	if s.mediaState() != mediaStatePlaying {
 		t.Error("a playback Alexa reported was not passed on")
 	}
 	s.NotePlayback(false)
-	if s.playing() {
+	if s.mediaState() == mediaStatePlaying {
 		t.Error("a playback that ended was still reported as playing")
 	}
 }
@@ -638,7 +638,7 @@ func TestAPlayThatCouldNotStartLeavesNothingPlaying(t *testing.T) {
 	}
 	wait()
 	waitFor(t, "a play that failed to start to stop the player reporting playing",
-		func() bool { return !s.playing() })
+		func() bool { return s.mediaState() != mediaStatePlaying })
 }
 
 func TestPlaybackWakesThePollThatPublishesIt(t *testing.T) {
@@ -682,7 +682,7 @@ func TestAFailureAlexaReportsGoesThroughTheLimitedLog(t *testing.T) {
 	s.NotePlayback(true)
 	s.NotePlaybackFailed("cannot estimate length of the next mp3 frame")
 
-	if s.playing() {
+	if s.mediaState() == mediaStatePlaying {
 		t.Error("a failure left the player reporting playing")
 	}
 	if got := out.String(); !strings.Contains(got, "cannot estimate length") {

@@ -729,6 +729,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 			log.Printf("sendspin: switched off at the last restart, so it stays off")
 		}
 		server.UseSendspin(toggle.On, toggle.Set)
+		server.UseControl(toggle.Control)
 		server.UseSendspinPairing(keys.Identity.ClientID(), keys.PairingToken())
 		server.UseSendspinDelay(sendspin.MaxOutputDelayMS, toggle.Delay, toggle.SetDelay)
 	}
@@ -821,6 +822,7 @@ type sendspinServer interface {
 	SetDelay(ms int)
 	Close()
 	NoteElsewhere()
+	Control(command string) error
 }
 
 type chimePlayer struct{ chime *audio.Chime }
@@ -850,6 +852,7 @@ type sendspinSwitch struct {
 	kept      func() (int, bool)
 	flag      func(bool) error
 	holdOpen  func(<-chan struct{})
+	group     func(state string)
 	peer      *untrustedlog.Log
 
 	want      chan bool
@@ -858,7 +861,8 @@ type sendspinSwitch struct {
 	flushFor  time.Duration
 	keepEvery time.Duration
 
-	writing sync.Mutex
+	writing  sync.Mutex
+	grouping sync.Mutex
 
 	mu          sync.Mutex
 	on          bool
@@ -1153,6 +1157,7 @@ func (s *sendspinSwitch) enable() bool {
 	s.tookDelayLocked(delay, delayKnown)
 	client := sendspinClient(s.name, s.mac, s.keys, s.records, s.last, s.player, s.peer, delay,
 		!delayKnown, s.keepDelay)
+	client.Config.Group = s.groupFor(client)
 	served := make(chan struct{})
 	s.on, s.client, s.ln, s.served, s.hold = true, client, ln, served, hold
 	s.mu.Unlock()
@@ -1168,6 +1173,38 @@ func (s *sendspinSwitch) enable() bool {
 	}()
 	s.peer.Printf("sendspin: switched on")
 	return true
+}
+
+func (s *sendspinSwitch) groupFor(client sendspinServer) func(state string) {
+	return func(state string) {
+		s.grouping.Lock()
+		defer s.grouping.Unlock()
+		s.mu.Lock()
+		current := s.client
+		s.mu.Unlock()
+		if current != client && (current != nil || state != "") {
+			return
+		}
+		s.noteGroup(state)
+	}
+}
+
+func (s *sendspinSwitch) noteGroup(state string) {
+	if s.group != nil {
+		s.group(state)
+		return
+	}
+	noteGroup(state)
+}
+
+func (s *sendspinSwitch) Control(command string) error {
+	s.mu.Lock()
+	client := s.client
+	s.mu.Unlock()
+	if client == nil {
+		return errors.New("sendspin is switched off")
+	}
+	return client.Control(command)
 }
 
 func (s *sendspinSwitch) setFlag(on bool) error {
@@ -1250,6 +1287,9 @@ func (s *sendspinSwitch) disable() bool {
 	s.held.Wait()
 	ln.Close()
 	client.Close()
+	s.grouping.Lock()
+	s.noteGroup("")
+	s.grouping.Unlock()
 	s.settle(served)
 	s.mu.Lock()
 	s.delayMS = client.Delay()
@@ -1461,6 +1501,12 @@ func speakerLevel() (percent int, muted, ok bool) {
 		return 0, false, false
 	}
 	return server.SpeakerLevel()
+}
+
+func noteGroup(state string) {
+	if server := api.Load(); server != nil {
+		server.NoteGroup(state)
+	}
 }
 
 func setSpeakerVolume(percent int) {

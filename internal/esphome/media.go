@@ -12,11 +12,13 @@ import (
 
 // From aioesphomeapi's MediaPlayerEntityFeature.
 const (
+	featPause         = 1 << 0
 	featVolumeSet     = 1 << 2
 	featVolumeMute    = 1 << 3
 	featPlayMedia     = 1 << 9
 	featVolumeStep    = 1 << 10
 	featStop          = 1 << 12
+	featPlay          = 1 << 14
 	featMediaAnnounce = 1 << 20
 )
 
@@ -30,12 +32,23 @@ const (
 const (
 	mediaStateIdle    = 1
 	mediaStatePlaying = 2
+	mediaStatePaused  = 3
 
+	mediaPlay       = 0
+	mediaPause      = 1
 	mediaStop       = 2
 	mediaMute       = 3
 	mediaUnmute     = 4
+	mediaToggle     = 5
 	mediaVolumeUp   = 6
 	mediaVolumeDown = 7
+)
+
+const (
+	controlPlay  = "play"
+	controlPause = "pause"
+
+	groupPlaying = "playing"
 )
 
 type volumeWant struct {
@@ -63,11 +76,20 @@ func mediaState(key uint32, state uint32, volume float32, muted bool) []byte {
 	return p.b
 }
 
-func mediaStateFor(playing bool) uint32 {
-	if playing {
+func (s *Server) mediaStateLocked() uint32 {
+	switch {
+	case s.mpPlaying || s.groupPlaying:
 		return mediaStatePlaying
+	case s.paused:
+		return mediaStatePaused
 	}
 	return mediaStateIdle
+}
+
+func (s *Server) mediaState() uint32 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mediaStateLocked()
 }
 
 const (
@@ -106,6 +128,9 @@ func (s *Server) mediaFeatures() uint32 {
 	if s.play != nil && s.stopPlay != nil {
 		flags |= featStop
 	}
+	if s.control != nil {
+		flags |= featPause | featPlay
+	}
 	return flags
 }
 
@@ -131,15 +156,87 @@ func (s *Server) UsePlay(play func(url string, announcement bool) error, stop fu
 
 func (s *Server) NotePlayback(playing bool) {
 	s.mu.Lock()
-	changed := s.mpPlaying != playing
+	before := s.mediaStateLocked()
 	s.mpPlaying = playing
+	changed := s.mediaStateLocked() != before
 	s.mu.Unlock()
-	if !changed {
-		return
+	if changed {
+		s.wakeLive()
 	}
+}
+
+func (s *Server) wakeLive() {
 	select {
 	case s.liveWake <- struct{}{}:
 	default:
+	}
+}
+
+func (s *Server) UseControl(control func(command string) error) {
+	s.control = control
+}
+
+func (s *Server) NoteGroup(state string) {
+	s.mu.Lock()
+	before := s.mediaStateLocked()
+	s.groupPlaying = state == groupPlaying
+	if s.groupPlaying || state == "" {
+		s.paused = false
+		s.resumed++
+	}
+	changed := s.mediaStateLocked() != before
+	s.mu.Unlock()
+	if changed {
+		s.wakeLive()
+	}
+}
+
+func (s *Server) controlLocked(conn *conn, command uint64) {
+	if s.control == nil {
+		conn.noted = fmt.Sprintf("esphome api: %s asked for command %d, and there is nothing "+
+			"here to pause or play", conn.sock.RemoteAddr(), command)
+		return
+	}
+	want := controlPlay
+	if command == mediaPause || (command == mediaToggle && s.groupPlaying) {
+		want = controlPause
+	}
+	conn.noted = fmt.Sprintf("esphome api: %s asked Sendspin to %s", conn.sock.RemoteAddr(), want)
+	s.ctlWant, s.ctlHasPending = want, true
+	if s.ctlWorking {
+		return
+	}
+	s.ctlWorking = true
+	go s.controlWorker()
+}
+
+func (s *Server) controlWorker() {
+	for {
+		s.mu.Lock()
+		if !s.ctlHasPending {
+			s.ctlWorking = false
+			s.mu.Unlock()
+			return
+		}
+		want, control, resumed := s.ctlWant, s.control, s.resumed
+		s.ctlHasPending = false
+		s.mu.Unlock()
+
+		if err := control(want); err != nil {
+			s.untrustedLog.Printf("sendspin: could not %s: %v", want, err)
+			continue
+		}
+		if want != controlPause {
+			continue
+		}
+		s.mu.Lock()
+		before := s.mediaStateLocked()
+		s.paused = s.resumed == resumed
+		changed := s.mediaStateLocked() != before
+		s.mu.Unlock()
+		if changed {
+			s.wakeLive()
+		}
 	}
 }
 
@@ -149,12 +246,6 @@ func (s *Server) NotePlaybackFailed(detail string) {
 	}
 	s.untrustedLog.Printf("playback: %s", untrustedlog.Cut(detail))
 	s.NotePlayback(false)
-}
-
-func (s *Server) playing() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.mpPlaying
 }
 
 func (s *Server) playLocked(conn *conn, url string, announcement bool) {

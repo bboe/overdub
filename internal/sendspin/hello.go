@@ -229,6 +229,7 @@ type Config struct {
 	SetMute        func(on bool)
 	OutputRate     func() int
 	Elsewhere      func() bool
+	Group          func(state string)
 }
 
 func (c Config) setsVolume() bool { return c.Level != nil && c.SetVolume != nil }
@@ -250,7 +251,7 @@ func offeredPairMethods() map[string]pairMethod {
 	return map[string]pairMethod{methodPairingPSK: {}}
 }
 
-func supportedRoles() []string { return []string{rolePlayerV1} }
+func supportedRoles() []string { return []string{rolePlayerV1, roleControllerV1} }
 
 func supportedFormats() []audioFormat {
 	var out []audioFormat
@@ -331,6 +332,9 @@ func (s *Session) Activate(payload json.RawMessage) ([]string, error) {
 	s.activities = act.Activities
 	if !holdsPlayer(s.roles) {
 		s.streaming = false
+	}
+	if !holdsController(s.roles) {
+		s.dropControls()
 	}
 	if pairing {
 		if err := s.startPairing(waitOr(s.attemptWait, attemptWait)); err != nil {

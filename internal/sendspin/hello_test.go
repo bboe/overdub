@@ -344,7 +344,7 @@ func TestClientHelloIsExactlyThisOnTheWire(t *testing.T) {
 	const want = `{"type":"client/hello","payload":{"name":"kitchen",` +
 		`"device_info":{"product_name":"Echo Dot (2nd Generation)","manufacturer":"Amazon",` +
 		`"mac_address":"00:00:00:00:00:01"},` +
-		`"supported_roles":["player@v1"],` +
+		`"supported_roles":["player@v1","controller@v1"],` +
 		`"player@v1_support":{"supported_formats":[{"codec":"flac","channels":2,` +
 		`"sample_rate":48000,"bit_depth":16},{"codec":"pcm","channels":2,` +
 		`"sample_rate":48000,"bit_depth":16},{"codec":"flac","channels":2,` +
@@ -360,6 +360,12 @@ func TestClientHelloIsExactlyThisOnTheWire(t *testing.T) {
 func TestTheDeclaredNamesAreFixed(t *testing.T) {
 	for _, c := range []struct{ name, got, want string }{
 		{"player role", rolePlayerV1, "player@v1"},
+		{"controller role", roleControllerV1, "controller@v1"},
+		{"client/command", typeClientCommand, "client/command"},
+		{"play", ControlPlay, "play"},
+		{"pause", ControlPause, "pause"},
+		{"playing group", GroupPlaying, "playing"},
+		{"stopped group", GroupStopped, "stopped"},
 		{"playback activity", activityPlayback, "playback"},
 		{"pairing activity", activityPairing, "pairing"},
 		{"pairing psk method", methodPairingPSK, "pairing_psk"},

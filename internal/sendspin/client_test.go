@@ -90,6 +90,12 @@ func readJSON(t *testing.T, peer *wsPeer, server *serverSide) (string, json.RawM
 
 func bringUp(t *testing.T, c *Client, ln net.Listener) (*wsPeer, *serverSide, clientState) {
 	t.Helper()
+	return bringUpAs(t, c, ln, rolePlayerV1)
+}
+
+func bringUpAs(t *testing.T, c *Client, ln net.Listener, active ...string) (*wsPeer, *serverSide,
+	clientState) {
+	t.Helper()
 	peer := dialLocal(t, ln)
 	server := driveServer(t, peer, serverPlan{
 		clientPublic: c.Keys.Identity.Public,
@@ -103,7 +109,7 @@ func bringUp(t *testing.T, c *Client, ln net.Listener) (*wsPeer, *serverSide, cl
 
 	peer.writeBinary(server.sealJSON(t, typeServerActivate, serverActivate{
 		Activities:  []string{activityPlayback},
-		ActiveRoles: roles(rolePlayerV1),
+		ActiveRoles: roles(active...),
 	}))
 
 	kind, payload := nextJSON(t, peer, server)

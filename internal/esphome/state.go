@@ -114,7 +114,7 @@ func (s *Server) readLive() []reading {
 			key:   s.keySpeaker,
 			value: float32(volumes.Step) / float32(volumes.Max),
 			muted: volumes.Muted,
-			state: mediaStateFor(s.playing()),
+			state: s.mediaState(),
 			ok:    true,
 			kind:  kindMedia,
 		})

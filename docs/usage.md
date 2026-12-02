@@ -239,6 +239,9 @@ Each entity id is `<domain>.<name>_<suffix>`.
 
 1. See [The action button](#the-action-button).
 2. Volume and mute, and playback of any URL Home Assistant can transcode.
+   Pause and play act on the Music Assistant group the Dot plays in over
+   Sendspin, so "Alexa, pause" in `intercept` pauses that group. It reads
+   `playing` while the group plays, and `paused` after it paused the group.
 3. Turning it on mutes the microphones as the button does, ring included.
    Turning it off is refused: only the button turns them back on.
 4. A reading that is not a signal is missing, not zero.

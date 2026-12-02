@@ -504,10 +504,18 @@ func TestTheSendspinSwitchTakesTheWholeSurfaceAway(t *testing.T) {
 	toggle.hold = hold
 	toggle.mu.Unlock()
 
+	var groups []string
+	toggle.group = func(state string) { groups = append(groups, state) }
+
 	toggle.disable()
 
 	if toggle.On() {
 		t.Error("the switch still reports on after disable")
+	}
+	if !slices.Equal(groups, []string{""}) {
+		t.Errorf("disable passed on %q, want the group cleared: a connection that ends"+
+			" after the switch is back on cannot clear it, so the speaker would read"+
+			" playing with nothing playing", groups)
 	}
 	if len(spy.lists) != 1 {
 		t.Fatalf("disable called Advertise %d times, want 1", len(spy.lists))
@@ -597,7 +605,8 @@ func (*recordingClient) Serve(net.Listener) error { return net.ErrClosed }
 
 func (c *recordingClient) Delay() int { return c.held }
 
-func (c *recordingClient) NoteElsewhere() { c.noted.Add(1) }
+func (c *recordingClient) NoteElsewhere()     { c.noted.Add(1) }
+func (*recordingClient) Control(string) error { return nil }
 
 func (c *recordingClient) SetDelay(ms int) {
 	c.held = ms
@@ -719,6 +728,7 @@ func (orderedClient) Delay() int               { return 0 }
 func (orderedClient) SetDelay(int)             {}
 func (c orderedClient) Close()                 { c.log.note("sessions") }
 func (orderedClient) NoteElsewhere()           {}
+func (orderedClient) Control(string) error     { return nil }
 
 func TestDisableDeletesTheRuleLastOfAll(t *testing.T) {
 	steps := &stepLog{}
@@ -1085,6 +1095,7 @@ type blockingDelayClient struct {
 
 func (*blockingDelayClient) Serve(net.Listener) error { return net.ErrClosed }
 func (*blockingDelayClient) NoteElsewhere()           {}
+func (*blockingDelayClient) Control(string) error     { return nil }
 func (c *blockingDelayClient) Delay() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1720,6 +1731,7 @@ func (c heldDelayClient) Delay() int             { return c.ms }
 func (heldDelayClient) SetDelay(int)             {}
 func (c heldDelayClient) Close()                 { c.log.note("sessions") }
 func (heldDelayClient) NoteElsewhere()           {}
+func (heldDelayClient) Control(string) error     { return nil }
 
 func TestSwitchingOffKeepsTheFigureItsClientWasHolding(t *testing.T) {
 	steps := &stepLog{}
@@ -1933,4 +1945,59 @@ func TestTheForegroundSoundIsTheOneNamed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAControlWithSendspinOffSaysSo(t *testing.T) {
+	if err := (&sendspinSwitch{}).Control("pause"); err == nil {
+		t.Error("a pause with sendspin switched off reported success")
+	}
+}
+
+func TestOnlyTheCurrentSendspinClientPassesItsGroupOn(t *testing.T) {
+	var groups []string
+	toggle := &sendspinSwitch{group: func(state string) { groups = append(groups, state) }}
+	old, current := newRecordingClient(), newRecordingClient()
+	toggle.client = old
+	fromOld := toggle.groupFor(old)
+	fromOld("playing")
+	toggle.client = current
+	toggle.groupFor(current)("playing")
+	fromOld("")
+	if !slices.Equal(groups, []string{"playing", "playing"}) {
+		t.Errorf("passed on %q: a client from before the switch went off and on cleared"+
+			" the group of the one that replaced it", groups)
+	}
+	toggle.client = nil
+	fromOld("")
+	if !slices.Equal(groups, []string{"playing", "playing", ""}) {
+		t.Errorf("passed on %q, want a clear with no client current", groups)
+	}
+}
+
+func TestASwitchedOffClientCannotSayItPlays(t *testing.T) {
+	var groups []string
+	toggle := &sendspinSwitch{group: func(state string) { groups = append(groups, state) }}
+	old := newRecordingClient()
+	fromOld := toggle.groupFor(old)
+	fromOld("playing")
+	fromOld("")
+	if !slices.Equal(groups, []string{""}) {
+		t.Errorf("passed on %q: with sendspin off, a connection still closing reported the"+
+			" group playing, and nothing would clear it once the switch is back on", groups)
+	}
+}
+
+func TestTheGroupIsPassedOnWithoutTheSwitchLocked(t *testing.T) {
+	toggle := &sendspinSwitch{}
+	client := newRecordingClient()
+	toggle.client = client
+	toggle.group = func(string) {
+		if !toggle.mu.TryLock() {
+			t.Error("the group was passed on with the switch's lock held; the api reads the" +
+				" delay under its own lock and then takes the switch's, so the two deadlock")
+			return
+		}
+		toggle.mu.Unlock()
+	}
+	toggle.groupFor(client)("playing")
 }

@@ -182,7 +182,14 @@ type Server struct {
 	micSettled    bool
 	micLive       bool
 
-	mpPlaying bool
+	mpPlaying    bool
+	groupPlaying bool
+	paused       bool
+	resumed      int
+
+	ctlWorking    bool
+	ctlHasPending bool
+	ctlWant       string
 
 	playWorking    bool
 	playHasPending bool
@@ -204,6 +211,7 @@ type Server struct {
 	wifi      func() (float32, bool)
 	volumes   func() device.MusicVolume
 	volumeSet func(step int) error
+	control   func(command string) error
 	muteSet   func(on bool)
 
 	muteWant       bool
@@ -879,6 +887,8 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 			s.playLocked(conn, url, announcement)
 		case hasCommand && command == mediaStop:
 			s.stopLocked(conn)
+		case hasCommand && (command == mediaPlay || command == mediaPause || command == mediaToggle):
+			s.controlLocked(conn, command)
 		case hasVolume && volumeIsFloat && isFinite(volume):
 			s.setVolumeLocked(conn, volumeWant{fraction: volume, absolute: true})
 		case hasCommand && command == mediaMute:

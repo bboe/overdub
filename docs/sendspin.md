@@ -28,9 +28,10 @@ Dot joins a synchronized group.
 - **Server-initiated.** The Dot advertises `_sendspin._tcp.local.` on 8928 and
   Music Assistant dials it. This reuses the mDNS responder and the firewall
   helpers, at the cost of the multi-server admission rules.
-- Role `player@v1`, formats **`flac`, then `pcm`**, at 48000 Hz, then the same
-  two at 44100 Hz; stereo, 16-bit. A server takes the first it can encode,
-  until the Dot asks for another ("Following the output" below).
+- Roles `player@v1` and `controller@v1`. The player takes formats **`flac`,
+  then `pcm`**, at 48000 Hz, then the same two at 44100 Hz; stereo, 16-bit. A
+  server takes the first it can encode, until the Dot asks for another
+  ("Following the output" below).
   - Stereo on every output. The speaker path sums the channels: through a
     2-channel AudioTrack, a sweep in either channel alone played, and one with
     the right channel inverted was inaudible. A single-driver Bluetooth speaker
@@ -274,10 +275,10 @@ the PSK matched in the handshake:
 
 ### What the Dot declares
 
-`player@v1`, 4 formats (FLAC and PCM at 48 and 44.1 kHz), and `unpaired_access`
-disabled. So Music Assistant plays only once it has paired, whatever its
-guest-access setting: `aiosendspin` 10.2.1, trusting the Dot, activated with
-no role over the Sentinel and stayed connected.
+`player@v1` with 4 formats (FLAC and PCM at 48 and 44.1 kHz), `controller@v1`,
+and `unpaired_access` disabled. So Music Assistant plays only once it has
+paired, whatever its guest-access setting: `aiosendspin` 10.2.1, trusting the
+Dot, activated with no role over the Sentinel and stayed connected.
 
 - `buffer_capacity` is 2 seconds of 48 kHz PCM, 384,000 bytes. The server counts
   FLAC bytes against it too, so FLAC leads further: about 3 seconds at the
@@ -1009,6 +1010,41 @@ Each is refused, and each has a test that fails without it.
   it runs whether or not Home Assistant is subscribed.
 - **The reported level is the device's**, not an echo. The scale is 30 steps:
   65 becomes step 20 and is reported as 67 within 2.5 seconds.
+
+### Pausing the group
+
+- The `controller@v1` role lets the Dot pause and play the group it plays in.
+  docs/api.md says why Home Assistant needs it.
+- `client/command` sends `play` or `pause` only when the latest `server/state`
+  lists it in `supported_commands`. The spec has the server ignore anything
+  else, so the Dot would report a pause that did nothing.
+- A role taken away drops its commands at once, before any `server/state`.
+- A `controller` object in `server/state` is read only while the role is
+  active. The spec has a client ignore an inactive role's object unvalidated,
+  so a malformed one closes the connection only for an active role, as a
+  malformed `group/update` does.
+- `aiosendspin` 10.2.1 implements the role on the server side and passes the
+  command to the group.
+- `group/update` carries `playing` or `stopped`, and a paused group reports
+  `stopped`. Any other value is read as `stopped`.
+- **The group is passed on only while the player role is held.** A group this
+  Dot does not play in is not this Dot playing. A connection that ends, or loses
+  the player role, passes on no group.
+- The last `group/update` is kept whatever the roles, and passed on when the
+  player role arrives. The server sends one only after the first activation and
+  on a change, so a role given back while the group plays brings none.
+- Only the connection that last passed a group on can clear it, and only the
+  current client can pass one on. An old connection, or a client from before
+  the switch went off and on, ending after a new one took over would otherwise
+  clear the new one's group.
+- Switching Sendspin off clears the group itself. Its connections clear theirs
+  as they end, but one that ends after the switch is back on is no longer the
+  current client, and its clear is dropped. With the switch off, a connection
+  still closing can only clear: a last `playing` from it is dropped.
+- **The group is passed on without the switch's lock held.** The API reads the
+  delay under its own lock and then takes the switch's, so passing a group on
+  under the switch's lock deadlocks the two. A lock of its own orders the
+  check and the call.
 
 ### Group sync
 

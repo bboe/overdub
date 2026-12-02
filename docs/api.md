@@ -422,7 +422,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 ## Setting the volume
 
 - Home Assistant sets it through a `media_player`, the only ESPHome entity with
-  a volume. `feature_flags` has no transport buttons.
+  a volume. Its transport buttons are stop, for a clip, and pause and play,
+  for Sendspin: see [Pause and play](#pause-and-play).
 - The volume in a command is read only as a finite `fixed32`. Field 5 sent as a
   varint is refused; reading it as 0 would silence the Dot on a malformed frame.
 - A field sent twice is the **last** occurrence, as proto3 reads it. `fixed32`
@@ -484,6 +485,36 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   no "unknown", so an unreadable level publishes nothing and Home Assistant
   keeps the last value. The volume sensor does go missing; look there when it
   and the slider disagree.
+
+## Pause and play
+
+- Pause and play go to the Sendspin group the Dot plays in, as the
+  controller role's `pause` and `play`. docs/sendspin.md has the wire side.
+- **Home Assistant's resume needs them.** In 2026.11.1, `MediaUnpauseHandler`
+  resumes the player whose state changed most recently after the last voice
+  pause, and does not check that it can play. Every answer in `intercept` turns
+  this player `playing` and back. So an unnamed "resume" came here, and with no
+  play feature the call failed while Home Assistant said "Resumed".
+- ESPHome sets both flags together: `set_supports_pause` sets `PAUSE` and
+  `PLAY`. Both are offered when the daemon has a Sendspin switch, and a command
+  with Sendspin off or no server holding the Dot is logged and dropped.
+- Commands 0 (`PLAY`), 1 (`PAUSE`) and 5 (`TOGGLE`) are taken. A toggle pauses
+  a playing group and plays otherwise. They share one worker, so the newest
+  command wins, as with play and stop.
+- **The state follows the group.** It is `playing` while a clip plays or the
+  group plays, `paused` after a pause from here was sent, and `idle`
+  otherwise. Before this the player read `idle` under Sendspin, so Home
+  Assistant's pause, which wants a `playing` player, never chose it.
+- `paused` holds until the group plays again or the server goes. Sendspin
+  reports a paused group as `stopped`, so a pause from anywhere else reads
+  `idle`.
+- After an answer the state goes back to what it was, so a paused group stays
+  `paused` through it.
+- A pause that fails leaves the state alone: nothing was paused.
+- A pause that the group outran reads nothing. If the group plays again, or
+  the server goes, while the pause is on its way, `paused` is not set. It would
+  otherwise outlast the group and draw Home Assistant's resume here.
+- A failure is logged through the limited log. A peer sends these commands.
 
 ## Playing a clip
 
