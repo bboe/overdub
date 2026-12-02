@@ -3,10 +3,12 @@
 #
 # Packages build/overdub as the release for <tag>: the Fire OS 6 tarball, the
 # Fire OS 5 decoy, release.json and SHA256SUMS, written to the current
-# directory, then checks what the tarball carries. Needs GNU tar; CI runs it.
+# directory. Then it checks what the tarball carries. Needs GNU tar; CI runs it.
 set -euo pipefail
 
 tag=$1
+[[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(rc|dev)(0|[1-9][0-9]*))?$ ]] ||
+  { echo "not vX.Y.Z, vX.Y.Z-rcN or vX.Y.Z-devN: $tag" >&2; exit 1; }
 dir="overdub-$tag"
 mtime="@$(git log -1 --pretty=%ct)"
 
@@ -19,6 +21,7 @@ tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="$mtime" -cf - "$dir
   gzip -n > "$dir-fireos6.tar.gz"
 
 decoy=$(mktemp -d)
+trap 'rm -rf "$decoy"' EXIT
 mkdir -p "$decoy/$dir/build" "$decoy/$dir/deploy/mapdump"
 cp deploy/fireos5-decoy/README.md "$decoy/$dir/README.md"
 cp deploy/fireos5-decoy/overdub.sh "$decoy/$dir/deploy/overdub.sh"

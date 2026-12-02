@@ -23,7 +23,9 @@ func TestTheReleaseJobSignsWhatTheDaemonChecks(t *testing.T) {
 		"openssl pkeyutl -verify -rawin -pubin -inkey deploy/release-signing.pub",
 		"-in SHA256SUMS -sigfile SHA256SUMS.sig",
 		"- run: deploy/package.sh \"$GITHUB_REF_NAME\"",
-		"- run: deploy/package.sh v0.0.0-ci",
+		"- run: deploy/package.sh v0.0.0-dev0",
+		"- run: deploy/wheel.sh \"$GITHUB_REF_NAME\"",
+		"- run: deploy/wheel.sh v0.0.0-dev0",
 		"--generate-notes --notes-file deploy/fireos5-decoy/notes.md",
 		"\"overdub-$GITHUB_REF_NAME-fireos6.tar.gz\" \"overdub-$GITHUB_REF_NAME.tar.gz\" release.json SHA256SUMS SHA256SUMS.sig",
 	} {

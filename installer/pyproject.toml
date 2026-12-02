@@ -1,0 +1,22 @@
+[build-system]
+build-backend = "hatchling.build"
+requires = ["hatchling==1.33.0"]
+
+[project]
+description = "Install overdub on an unlocked Echo, over adb"
+dynamic = ["version"]
+license = "BSD-2-Clause AND BSD-3-Clause AND Unlicense AND Apache-2.0 WITH LLVM-exception"
+license-files = ["LICENSE.txt", "THIRD-PARTY.txt"]
+name = "overdub-installer"
+readme = "README.md"
+requires-python = ">=3.9"
+
+[project.scripts]
+overdub-installer = "overdub_installer.__main__:main"
+
+[project.urls]
+Source = "https://github.com/bboe/overdub"
+
+[tool.hatch.version]
+source = "env"
+variable = "OVERDUB_INSTALLER_VERSION"

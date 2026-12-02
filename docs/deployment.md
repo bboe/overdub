@@ -466,10 +466,10 @@ before it writes.
   checks that each of its 3 scripts is there and executable, and that the
   binary, the `.rc` file and both license files are there.
 - `deploy/package.sh` builds the tarballs, `release.json`'s copy and
-  `SHA256SUMS`. The release job runs it with the tag, and the build job runs it
-  on every pull request with `v0.0.0-ci`. So a packaging mistake fails the pull
-  request, not the release. Only signing, the attestation and publishing are
-  left to the tag.
+  `SHA256SUMS`. The release job runs it with the tag, and the build job runs
+  it on every pull request with `v0.0.0-dev0`. So a packaging mistake fails
+  the pull request, not the release. Only signing, the attestation and
+  publishing are left to the tag.
 - It runs with `pipefail`. Without it, tar's failure inside the pipe to gzip
   reads as gzip's success, and a cut-off tarball is hashed, attested and
   published.
@@ -489,6 +489,12 @@ before it writes.
 - A tag with a hyphen is published as a prerelease. Semver marks a prerelease
   with a hyphen, and GitHub infers nothing from the tag, so an rc would
   otherwise take the Latest banner.
+- A published release cannot be re-cut. The repository has immutable
+  releases on, so once a release is published its tag cannot move or be
+  deleted, and its assets cannot change. PyPI refuses a second upload of a
+  version, even after a delete. A re-pushed tag would leave PyPI's wheel
+  holding the old binary. A fix after publishing takes the next number,
+  `-rc7` after `-rc6`.
 - A release that fails part way needs a hand. `gh release create` is not
   idempotent, so a re-run stops at "a release with the same tag name already
   exists". Delete the draft, then re-run the job from its run page, because
@@ -499,3 +505,69 @@ before it writes.
   so `$GITHUB_REF_NAME` stops naming the tag and the attestation records
   `refs/heads/main`. It also fires for pull requests from forks, and the release
   job holds `contents: write` and `attestations: write`.
+
+## The installer on PyPI
+
+- `uvx overdub-installer@latest <name>` is the one-line install, and
+  `uvx overdub-installer@latest --uninstall` the one-line uninstall. The wheel
+  carries `install.py`, `uninstall.py`, the boot script, the `.rc` file and
+  the binary under `overdub_installer/`. Its entry point, in `__main__.py`,
+  runs `uninstall.py` when the first argument is `--uninstall`, and
+  `install.py` otherwise. With no `build.sh` beside it, `install.py` installs
+  the binary it carries, as it does from the tarball.
+- `--uninstall` is a flag rather than an `uninstall` subcommand, because
+  `uninstall` is a valid device name. A second command in the same package
+  would need `uvx --from`, since uvx runs the command named after the
+  package.
+- It bundles the binary rather than downloading a release. So it has no
+  download, checksum or signature code of its own, and its version is the
+  release's: `@0.4.1` installs v0.4.1. PyPI's trusted publishing ties each
+  file to this workflow run, and the `installer` job attests the wheel as the
+  release job attests the tarball, so `gh attestation verify` checks either.
+- `overdub` on PyPI is an unrelated project, hence the longer name.
+- `deploy/wheel.sh` builds the wheel around `build/overdub`, and checks that
+  it carries the entry point, those 5 files and both license files. Then it
+  runs `--help` and `--uninstall --help` through `uvx`, which reach each
+  script's argument parser, so a broken entry point fails the pull request.
+- It takes `installer/` from the commit with `git archive`, so an
+  uncommitted edit or a local `__pycache__` does not change the wheel.
+- The license expression names every license in the binary, not only
+  overdub's: BSD-3-Clause and Unlicense for the Go modules, and Apache-2.0
+  WITH LLVM-exception for compiler-rt. `THIRD-PARTY.txt` names each, and says
+  why compiler-rt's text is not reproduced.
+- The wheel's version is the tag without its `v`, so every tag must also be a
+  valid Python version. `v0.4.0-rc6` becomes `0.4.0rc6`. `package.sh` accepts
+  only `vX.Y.Z`, `vX.Y.Z-rcN` and `vX.Y.Z-devN`, with no leading zero in any
+  number, since PEP 440 reads `rc01` as `rc1`. So another tag fails before
+  anything is signed or published, not in the `installer` job after the
+  release is up. That is why the pull-request build uses `v0.0.0-dev0`:
+  `v0.0.0-ci` is not a version.
+- `SOURCE_DATE_EPOCH` is the commit's time, so the same binary and tree give
+  the same wheel, as they give the same tarball.
+- The wheel is built in the `installer` job, not the release job. `uv build`
+  fetches hatchling and its dependencies from PyPI and runs them. In the
+  release job that code would run before the signing step, with the signing
+  key's environment and `contents: write`, and could replace a tarball and
+  its `SHA256SUMS` before they are signed. The `installer` job holds neither.
+- `deploy/wheel-constraints.txt` pins hatchling and each dependency by hash,
+  and `uv build --require-hashes` refuses anything else. The pins are resolved
+  for Python 3.12, so the build runs on 3.12: below 3.11 hatchling also needs
+  `tomli`, which has no pin. Each package lists a
+  hash for its wheel and one for its sdist, and either one passes. The
+  `installer` job still holds `id-token: write` for the attestation, so code
+  that ran there could change the wheel before it is attested.
+- The `installer` job takes the binary from the published release, not from
+  the release job. It checks `SHA256SUMS.sig` against
+  `deploy/release-signing.pub`, checks the tarball against `SHA256SUMS`, and
+  extracts `build/overdub` from it. So the wheel carries the binary the
+  release signed, with the mode the tarball gives it.
+- The release job's last step publishes the release. A failure in the
+  `installer` or `pypi` job leaves the release up and is finished by
+  re-running the failed jobs. The `installer` artifact is uploaded with
+  `overwrite: true`, because a re-run is the same workflow run and an artifact
+  name is taken once per run.
+- The `pypi` job publishes the `installer` job's wheel. It runs in the `pypi`
+  environment with `id-token: write`, and PyPI trusts that workflow and
+  environment, not a stored token.
+- An rc is a prerelease on PyPI too. `@latest` skips it once any final
+  release is there; until then uv takes the newest rc.

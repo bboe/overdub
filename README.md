@@ -86,13 +86,13 @@ unlock, `fireos6`: Fire OS 6 8349 with an adbd that runs as root.
 commands for macOS, Linux and Windows. With the Dot on USB:
 
 ```sh
-uvx firebreak@latest unlock      # rooted Fire OS 6 8349
-deploy/install.py kitchen
+uvx firebreak@latest unlock              # unlocked Fire OS 6 8349
+uvx overdub-installer@latest kitchen     # overdub, named kitchen
 ```
 
 Both directions, filmed from start to finish, the Dot beside the terminal. The
-films show the earlier scripts, `dot_root.py` and `dot_restore_stock.py`, which
-firebreak replaces:
+films show the earlier scripts: `dot_root.py` and `dot_restore_stock.py`, which
+firebreak replaces, and `install.py`, which `overdub-installer` replaces:
 
 <a href="https://youtu.be/yB-SI6i5EZc"><img src="https://img.youtube.com/vi/yB-SI6i5EZc/maxresdefault.jpg" alt="Video: rooting a stock Echo Dot to Fire OS 5" width="49%"></a>
 <a href="https://youtu.be/hwVIYQENaBY"><img src="https://img.youtube.com/vi/hwVIYQENaBY/maxresdefault.jpg" alt="Video: returning a rooted Echo Dot to stock Fire OS 6" width="49%"></a>
@@ -122,10 +122,21 @@ README.
 
 ## Install from a release
 
-Each [release](https://github.com/bboe/overdub/releases) carries a
+With [uv](https://docs.astral.sh/uv/getting-started/installation/) and `adb`,
+one command installs the latest release:
+
+```sh
+uvx overdub-installer@latest kitchen
+```
+
+`overdub-installer` is on PyPI from v0.4.1 on. Each version carries the
+release of the same number, binary included: `@0.4.1` installs v0.4.1, and
+`@0.4.2rc1` installs v0.4.2-rc1.
+
+Each [release](https://github.com/bboe/overdub/releases) also carries a
 `-fireos6` tarball with the scripts and the binary, already built. The other
 tarball, with no `-fireos6`, is a stand-in for Fire OS 5 Dots and holds no
-binary. To install:
+binary. To install from the tarball:
 
 ```sh
 tar xf overdub-v1.0.0-fireos6.tar.gz

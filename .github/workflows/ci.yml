@@ -50,9 +50,12 @@ jobs:
       # it. The runner image already carries one; this only says where.
       - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       - run: ./build.sh
-      # The release job packages with the same script, so a packaging mistake
-      # fails here, before any tag is pushed.
-      - run: deploy/package.sh v0.0.0-ci
+      # The release jobs package with the same scripts, so a packaging mistake
+      # fails here, before any tag is pushed. The tag is a valid Python version
+      # too, because the installer's wheel is built under it.
+      - run: deploy/package.sh v0.0.0-dev0
+      - run: pipx install uv==0.11.2
+      - run: deploy/wheel.sh v0.0.0-dev0
 
       # The shell is half of this repository, so it is linted like the Go.
       - run: sudo apt-get install -y shellcheck
@@ -236,3 +239,50 @@ jobs:
             --generate-notes --notes-file deploy/fireos5-decoy/notes.md \
             "overdub-$GITHUB_REF_NAME-fireos6.tar.gz" "overdub-$GITHUB_REF_NAME.tar.gz" release.json SHA256SUMS SHA256SUMS.sig
           gh release edit "$GITHUB_REF_NAME" --draft=false
+
+  # The wheel build runs code fetched from PyPI, so it gets a job of its own,
+  # away from the signing key and contents: write. It wraps the binary the
+  # release signed, checked against the signature before the build.
+  installer:
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Take the binary from the signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tarball="overdub-$GITHUB_REF_NAME-fireos6.tar.gz"
+          gh release download "$GITHUB_REF_NAME" -p SHA256SUMS -p SHA256SUMS.sig -p "$tarball"
+          openssl pkeyutl -verify -rawin -pubin -inkey deploy/release-signing.pub \
+            -in SHA256SUMS -sigfile SHA256SUMS.sig
+          grep -F "  $tarball" SHA256SUMS | sha256sum -c -
+          tar -xzf "$tarball" --strip-components=1 "overdub-$GITHUB_REF_NAME/build/overdub"
+      - run: pipx install uv==0.11.2
+      - run: deploy/wheel.sh "$GITHUB_REF_NAME"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/overdub_installer-*.whl
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: installer
+          path: dist/
+          overwrite: true
+
+  # PyPI trusts this workflow and this environment, not a token.
+  pypi:
+    needs: installer
+    environment: pypi
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: installer
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2

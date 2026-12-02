@@ -1,0 +1,20 @@
+# overdub-installer
+
+Installs [overdub](https://github.com/bboe/overdub) on an unlocked Echo Dot (2nd
+Generation), Echo (2nd Generation) or Echo Dot (3rd Generation), over adb. Each
+version carries the overdub release of the same number, binary included.
+
+```sh
+uvx overdub-installer@latest kitchen
+```
+
+`kitchen` is the name Home Assistant will know the Echo by. The Echo must be
+unlocked with [firebreak](https://github.com/bboe/firebreak) first, and `adb`
+must be on your `PATH`. To remove overdub again and give the button back to
+Alexa:
+
+```sh
+uvx overdub-installer@latest --uninstall
+```
+
+overdub's README has the rest.
