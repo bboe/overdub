@@ -252,7 +252,7 @@ type Server struct {
 	micSet   func(muted bool) error
 	adbHold  func() error
 	adbKeys  func(text string) (int, error)
-	adbNames func() (rooting, set []string, ok bool)
+	adbNames func() (unlocking, set []string, ok bool)
 
 	adbRefused string
 	adbGen     uint64
@@ -1004,12 +1004,12 @@ func (s *Server) keyList() (string, bool) {
 	s.mu.Lock()
 	refused := s.adbRefused
 	s.mu.Unlock()
-	rooting, set, ok := s.adbNames()
+	unlocking, set, ok := s.adbNames()
 	if !ok {
 		return "", false
 	}
 	var names []string
-	for _, name := range rooting {
+	for _, name := range unlocking {
 		names = append(names, name+" 🔒")
 	}
 	list := namesOrNone(append(names, set...))

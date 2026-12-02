@@ -49,15 +49,16 @@ covering whatever you are about to touch.
 
 ## The cache partition
 
-- A Dot whose `cache` holds no filesystem roots fine and then cannot boot.
-  `fs_mgr_mount_all` fails in init's `on fs`, so `post-fs-data` and
-  `class_start main` never run: `zygote`, `netd` and `installd` have no
-  `init.svc.*` property at all, while every `class core` service is up. So the
-  Dot answers adb as root, `su` works, `/system` is mounted and read correctly
-  -- and `sys.boot_completed` never arrives. It reads like a bad `/system` or a
-  slow first boot. The reason is in dmesg, not logcat: `e2fsck: Bad magic
-  number in super-block`, then `fs_mgr: Failed to mount an un-encryptable or
-  wiped partition`, then `fs_mgr_mount_all returned unexpected error 255`.
+- On a Dot whose `cache` holds no filesystem, a firebreak run succeeds and the
+  Dot then cannot boot. `fs_mgr_mount_all` fails in init's `on fs`, so
+  `post-fs-data` and `class_start main` never run: `zygote`, `netd` and
+  `installd` have no `init.svc.*` property at all, while every `class core`
+  service is up. So the Dot answers adb as root, `su` works, `/system` is
+  mounted and read correctly -- and `sys.boot_completed` never arrives. It reads
+  like a bad `/system` or a slow first boot. The reason is in dmesg, not logcat:
+  `e2fsck: Bad magic number in super-block`, then `fs_mgr: Failed to mount an
+  un-encryptable or wiped partition`, then `fs_mgr_mount_all returned unexpected
+  error 255`.
 - In firebreak, `amonet-biscuit-v2.0.0` wipes cache and `stock` formats it.
   `amonet-biscuit-v1.1.0` and `amonet-biscuit-v1.1.0-bboe` format userdata
   only, so a cache damaged before a run survives it.

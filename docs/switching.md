@@ -7,10 +7,10 @@ takes the same flags, and its targets have new names:
 |---|---|---|
 | `v1-bboe` (the default) | `amonet-biscuit-v1.1.0-bboe` (the default) | rooted Fire OS 5.5.5.4, TWRP 3.7.0_9-bboe2 |
 | `v1` | `amonet-biscuit-v1.1.0` | the same, with TWRP 3.2.3 |
-| `v2` | `amonet-biscuit-v2.0.0` | rooted Fire OS 6 8146 |
+| `v2` | `amonet-biscuit-v2.0.0` | unlocked Fire OS 6 8146 |
 | `stock BUILD` | `stock BUILD` | stock Fire OS 6 at that build |
 
-overdub runs only on rooted Fire OS 6. Of these, only `v2` can host it, and
+overdub runs only on unlocked Fire OS 6. Of these, only `v2` can host it, and
 firebreak's current Fire OS 6 targets are its README's to list.
 
 ## Getting the script

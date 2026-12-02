@@ -163,13 +163,13 @@ func TestSettingTheKeysReplacesThemWhole(t *testing.T) {
 		t.Errorf("the file is %v under the daemon's 077 umask, want 0640: adbd reads it by"+
 			" group, and on overdub-test a bare write landed 0600", st.Mode().Perm())
 	}
-	if err := os.WriteFile(adbSystemKey, []byte(adbKeyLine(t, 9, "rooter@mac")+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(adbSystemKey, []byte(adbKeyLine(t, 9, "unlocker@mac")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if rooting, set, ok := ADBKeyNames(); !ok || !slices.Equal(rooting, []string{"rooter@mac"}) ||
+	if unlocking, set, ok := ADBKeyNames(); !ok || !slices.Equal(unlocking, []string{"unlocker@mac"}) ||
 		!slices.Equal(set, []string{"two@host"}) {
-		t.Errorf("ADBKeyNames = %v, %v, %v; want [rooter@mac], [two@host]: the rooting"+
-			" computer always gets in, so the sensor must show it", rooting, set, ok)
+		t.Errorf("ADBKeyNames = %v, %v, %v; want [unlocker@mac], [two@host]: the unlocking"+
+			" computer always gets in, so the sensor must show it", unlocking, set, ok)
 	}
 	st, _ = os.Stat(adbKeyDir)
 	if st.Mode()&os.ModeSetgid == 0 || st.Mode().Perm() != 0o750 {
@@ -191,8 +191,8 @@ func TestSettingTheKeysReplacesThemWhole(t *testing.T) {
 	if _, err := os.Stat(adbKeyFile); !errors.Is(err, os.ErrNotExist) {
 		t.Error("none left the file, so its keys still let a host in")
 	}
-	if rooting, set, ok := ADBKeyNames(); !ok || len(set) != 0 || len(rooting) != 1 {
-		t.Errorf("after none, ADBKeyNames = %v, %v, %v; want the rooting key alone", rooting, set, ok)
+	if unlocking, set, ok := ADBKeyNames(); !ok || len(set) != 0 || len(unlocking) != 1 {
+		t.Errorf("after none, ADBKeyNames = %v, %v, %v; want the unlocking key alone", unlocking, set, ok)
 	}
 }
 
@@ -238,8 +238,8 @@ func TestKeyNamesAreValidUTF8(t *testing.T) {
 	if err := os.WriteFile(adbSystemKey, []byte(adbKeyLine(t, 9, "caf\xe9@mac")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rooting, _, _ := ADBKeyNames()
-	if len(rooting) != 1 || !utf8.ValidString(rooting[0]) {
-		t.Errorf("ADBKeyNames = %q; Home Assistant refuses a state that is not UTF-8", rooting)
+	unlocking, _, _ := ADBKeyNames()
+	if len(unlocking) != 1 || !utf8.ValidString(unlocking[0]) {
+		t.Errorf("ADBKeyNames = %q; Home Assistant refuses a state that is not UTF-8", unlocking)
 	}
 }

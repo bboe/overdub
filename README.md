@@ -1,6 +1,6 @@
 # overdub
 
-Take over the **action button** on a rooted Echo Dot (2nd Generation) and
+Take over the **action button** on an unlocked Echo Dot (2nd Generation) and
 present the Dot to Home Assistant as an **ESPHome device**, while stock Alexa
 keeps running.
 
@@ -13,8 +13,8 @@ keeps running.
 
 ## Scope
 
-- This runs on a Dot you own and have already rooted. Nobody supports it, and a
-  FireOS update can break any of it.
+- This runs on a Dot you own and have already unlocked. Nobody supports it,
+  and a FireOS update can break any of it.
 - **Alexa commands risk the account, not the Dot.** They reach an undocumented
   Alexa app endpoint with the credential the Dot was registered with, which
   carries the whole Amazon account and may sit outside Amazon's terms. Every
@@ -71,15 +71,15 @@ keep Alexa and add a Home Assistant button and some entities.
   and [uv](https://docs.astral.sh/uv/getting-started/installation/) on a
   macOS, Linux or Windows machine. uv fetches the Python the installer needs.
   A [release](#install-from-a-release) needs nothing else to install on an
-  unlocked Dot. Rooting one needs firebreak; see
-  [Rooting a Dot](#rooting-a-dot).
+  unlocked Dot. Unlocking one needs firebreak; see
+  [Unlocking a Dot](#unlocking-a-dot).
 - To build it yourself: Go 1.25 or later, and an **Android NDK**
   (`brew install --cask android-ndk` on macOS, or
   [developer.android.com/ndk](https://developer.android.com/ndk)).
   Set `ANDROID_NDK_HOME` to it.
 - Home Assistant on the same subnet as the Dot.
 
-## Rooting a Dot
+## Unlocking a Dot
 
 overdub needs [firebreak](https://github.com/bboe/firebreak)'s default
 unlock, `fireos6`: Fire OS 6 8349 with an adbd that runs as root.
@@ -96,11 +96,12 @@ films show the earlier scripts: `dot_root.py` and `dot_restore_stock.py`, which
 firebreak replaces, and `install.py`, which `overdub-installer` replaces:
 
 <a href="https://youtu.be/yB-SI6i5EZc"><img src="https://img.youtube.com/vi/yB-SI6i5EZc/maxresdefault.jpg" alt="Video: rooting a stock Echo Dot to Fire OS 5" width="49%"></a>
-<a href="https://youtu.be/hwVIYQENaBY"><img src="https://img.youtube.com/vi/hwVIYQENaBY/maxresdefault.jpg" alt="Video: returning a rooted Echo Dot to stock Fire OS 6" width="49%"></a>
+<a href="https://youtu.be/hwVIYQENaBY"><img src="https://img.youtube.com/vi/hwVIYQENaBY/maxresdefault.jpg" alt="Video: returning an unlocked Echo Dot to stock Fire OS 6" width="49%"></a>
 
-- The rooted Dot finishes in setup mode, with an orange ring and no Wi-Fi.
+- The unlocked Dot finishes in setup mode, with an orange ring and no Wi-Fi.
   Home Assistant reaches it only over Wi-Fi, so add it in the Alexa app. That
-  is safe once rooted: firebreak hides the updater and blocks the update hosts.
+  is safe once unlocked: firebreak hides the updater and blocks the update
+  hosts.
 - The first install writes `/system/etc/init/overdub.rc`, which init reads
   only at boot, so it ends asking for one reboot.
 - `deploy/dot_firmware.py` was the rooting script. It now prints the firebreak

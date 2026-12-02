@@ -1,6 +1,6 @@
 # Using overdub
 
-README.md roots a Dot, installs a release and adds it to Home Assistant. This
+README.md unlocks a Dot, installs a release and adds it to Home Assistant. This
 page covers the rest: what the installer prints, building from source,
 uninstalling, every entity, and troubleshooting. Why each part works the way it
 does is on the other pages in this directory.
@@ -209,7 +209,7 @@ uvx overdub-installer@latest --uninstall
 - Nothing else of Amazon's is touched. Delete the device in Home Assistant
   when done.
 - A later install generates a new API key. The adb keys set from Home
-  Assistant go too; the key of the computer that rooted the Dot, which
+  Assistant go too; the key of the computer that unlocked the Dot, which
   firebreak wrote to `/adb_keys`, still opens adb.
 - Running it again is safe. With nothing left it ends `Already uninstalled;
   nothing to remove.`
@@ -488,7 +488,7 @@ firewall. There is nothing to switch.
 
 - Connect with `adb connect <address>:5555`. `ANDROID_SERIAL` then picks it for
   the installer.
-- The computer that rooted the Dot always gets in: firebreak wrote its public
+- The computer that unlocked the Dot always gets in: firebreak wrote its public
   key to `/adb_keys` on the system partition, which nothing here changes, so
   no call can lock you out, and none can revoke that key.
 - To let another machine in, give the Dot its public key from Home Assistant:
@@ -497,16 +497,16 @@ firewall. There is nothing to switch.
   per line.
 - The call replaces the whole list. Send every key you want kept; send `none`
   to remove them all. An empty `keys` is refused. No restart is needed.
-- The `adb keys` diagnostic sensor shows who can connect: the rooting
+- The `adb keys` diagnostic sensor shows who can connect: the unlocking
   computer's key, marked 🔒, then the keys set here, by the names at
   the end of each line, separated by commas. After a refused call it starts with the reason and the line it
   stopped at.
 
-#### A Dot rooted before firebreak v1.2.0
+#### A Dot unlocked before firebreak v1.2.0
 
 If the installer warns `ro.adb.secure is not 1`, firebreak did not lock adb on
 this Dot. **Any host on its network gets a root shell,** and keys set from Home
-Assistant do nothing. Lock it like this, from the computer that rooted it,
+Assistant do nothing. Lock it like this, from the computer that unlocked it,
 whose `~/.android/adbkey.pub` becomes the one key. docs/device.md says why
 each step is shaped this way.
 

@@ -55,7 +55,7 @@
   node.
 - An update would replace `/system` and remove root and the `.rc` file.
   firebreak's Fire OS 6 unlock disables `otad` and points Amazon's update hosts
-  at `127.0.0.1`, so a rooted Dot can go on Wi-Fi.
+  at `127.0.0.1`, so an unlocked Dot can go on Wi-Fi.
 - The log is emptied each time the service starts: at boot, and at each
   restart the installer makes.
 - The loop truncates the log every 20 restarts. Otherwise a daemon that exits at
@@ -329,7 +329,7 @@ before it writes.
 - Fire OS 5 leaves Magisk behind in `/data`: `/data/adb/magisk`, `magisk.db`,
   a 64 MB `magisk.img`, the Magisk app's `/data/app` and `/data/data`
   directories, and `/cache/magisk.log`. `/data/local/map` held `mapdump.jar`,
-  which every Fire OS 5 install put there for the Alexa command path. Nothing on Fire OS 6 runs any of it: biscuit and donut, rooted
+  which every Fire OS 5 install put there for the Alexa command path. Nothing on Fire OS 6 runs any of it: biscuit and donut, unlocked
   on Fire OS 6, have an empty `/data/adb`. Every install removes these paths
   and lists them, so a Dot moved by hand with firebreak is cleaned at its next
   install too.
@@ -464,7 +464,7 @@ before it writes.
   it finds is the tag it fetched, and that the tag is newer than its own.
 - `THIRD-PARTY.txt` is in the tarball because the licenses compiled into the
   binary ask for it there. Source distribution does not need it.
-- The tarball carries no installer: the wheel does, and rooting is
+- The tarball carries no installer: the wheel does, and unlocking is
   firebreak's. Its `deploy/install.py` is `deploy/install-stub.py`, which
   prints the `uvx overdub-installer@<version>` command for that release and
   exits 1. A daemon from v0.4 or earlier refuses an update that changes the

@@ -125,10 +125,10 @@ func writeSynced(path, body string) error {
 	return f.Close()
 }
 
-func ADBKeyNames() (rooting, set []string, ok bool) {
-	rooting, rootingOK := keyNames(adbSystemKey)
+func ADBKeyNames() (unlocking, set []string, ok bool) {
+	unlocking, unlockingOK := keyNames(adbSystemKey)
 	set, setOK := keyNames(adbKeyFile)
-	return rooting, set, rootingOK && setOK
+	return unlocking, set, unlockingOK && setOK
 }
 
 func keyNames(path string) ([]string, bool) {

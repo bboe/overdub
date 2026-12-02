@@ -2,7 +2,7 @@
 
 ## The target
 
-- overdub runs on rooted Fire OS 6. It has no `app_process`, AudioFlinger or
+- overdub runs on unlocked Fire OS 6. It has no `app_process`, AudioFlinger or
   OpenSL ES, and sound goes through Amazon's mixer. A Fire OS 5 Dot needs a
   release from before the move.
 - `GOARCH=arm` is required. Every model runs a 32-bit ARM userspace,

@@ -35,7 +35,7 @@ on without a cable.
   form run before the paste, or a template that renders empty, would
   otherwise revoke every machine added. adbd reads the file at each connection, so
   no restart is needed. `/adb_keys` keeps working whatever is sent, so no call
-  locks out the computer that rooted the Dot, and none can revoke it.
+  locks out the computer that unlocked the Dot, and none can revoke it.
 - Not a text entity: Home Assistant caps a state at 255 characters, and one
   key is about 700.
 - Each line must be the 524-byte RSA key adb writes, base64, then an optional
@@ -45,7 +45,7 @@ on without a cable.
 - An action returns nothing to Home Assistant, so a diagnostic text sensor,
   `adb_keys`, shows who can connect: the names in `/adb_keys`, then the ones
   set from Home Assistant, separated by commas, as
-  `you@mac 🔒, a@b, c@d`. 🔒 marks a key from `/adb_keys`, the rooting
+  `you@mac 🔒, a@b, c@d`. 🔒 marks a key from `/adb_keys`, the unlocking
   computer's: no call removes it. With no key anywhere it reads
   `none`. A refused call puts `refused: <why>; ` in front until a call
   succeeds. It is cut to 255 characters, Home
@@ -71,9 +71,9 @@ on without a cable.
   is not 1. `--uninstall` removes the keys set from Home Assistant;
   `/adb_keys` still opens adb.
 
-### A Dot rooted before the lock
+### A Dot unlocked before the lock
 
-- firebreak locks adb from v1.2.0. A Dot rooted earlier has
+- firebreak locks adb from v1.2.0. A Dot unlocked earlier has
   `ro.adb.secure=0` in `/default.prop` and no `/adb_keys`, so any host on its
   network gets a root shell, and keys set from Home Assistant are not
   consulted. A reboot does not change it: the file is on the system
@@ -82,7 +82,7 @@ on without a cable.
   own, so a failed `adb shell` or a stray stderr line does not raise the
   warning.
 - The fix is firebreak's lock, done on the running Dot to both slots:
-  `ro.adb.secure=1` in `default.prop`, and the rooting computer's
+  `ro.adb.secure=1` in `default.prop`, and the unlocking computer's
   `adbkey.pub` as `/adb_keys`, `0644`, labeled `adb_keys_file`. It takes
   effect at the next boot. docs/usage.md has the commands.
 - firebreak writes these from TWRP, where SELinux is permissive. On the

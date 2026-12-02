@@ -15,10 +15,10 @@ The tip of `main`. A release is a snapshot of it, and nothing is backported.
 
 ## What is not a finding
 
-This runs as root on a device you rooted yourself, and it installs over `adb`.
-Root on the Dot is where this starts rather than something it defends: a shell
-there can already do everything the daemon does. What is worth reporting is
-anything that hands that reach to somebody who does not have it.
+This runs as root on a device you unlocked yourself, and it installs over
+`adb`. Root on the Dot is where this starts rather than something it defends: a
+shell there can already do everything the daemon does. What is worth reporting
+is anything that hands that reach to somebody who does not have it.
 
 ## What guards what
 

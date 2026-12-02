@@ -1,7 +1,7 @@
 # CLAUDE.md
 
-A single Go binary that takes over the action button on an Echo rooted to Fire
-OS 6 by firebreak -- the Echo Dot (2nd Generation), biscuit; the Echo (2nd
+A single Go binary that takes over the action button on an Echo on Fire OS 6,
+unlocked by firebreak -- the Echo Dot (2nd Generation), biscuit; the Echo (2nd
 Generation), radar; the Echo Dot (3rd Generation), donut -- and presents it to
 Home Assistant as an ESPHome device. It runs on the Echo itself, as root,
 alongside stock Alexa.
@@ -88,7 +88,7 @@ pages imported below apply to everything. Read the page for a subsystem
   persisted setting
 - `docs/audio.md`: making a sound, or playing one
 - `docs/deployment.md`: the installer, the uninstall, the boot script
-- rooting: firebreak's
+- unlocking: firebreak's
   [docs/rooting.md](https://github.com/bboe/firebreak/blob/main/docs/rooting.md).
   `deploy/dot_firmware.py` only translates its arguments and runs firebreak.
 - `docs/command.md`: the Alexa command path, the credential, the headers
