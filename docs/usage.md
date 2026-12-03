@@ -1,7 +1,7 @@
 # Using overdub
 
-README.md unlocks a Dot, installs a release and adds it to Home Assistant. This
-page covers the rest: what the installer prints, building from source,
+README.md installs overdub on an unlocked Echo and adds it to Home Assistant.
+This page covers the rest: what the installer prints, building from source,
 uninstalling, every entity, and troubleshooting. Why each part works the way it
 does is on the other pages in this directory.
 
@@ -75,7 +75,9 @@ overdub v1.0.0
 
 ## Building from source
 
-This needs the repository, not the tarball.
+This needs the repository, not the tarball, with Go 1.25 or later and an
+Android NDK: `brew install --cask android-ndk` on macOS, or
+[developer.android.com/ndk](https://developer.android.com/ndk).
 
 ```sh
 ./build.sh

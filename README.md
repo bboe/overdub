@@ -1,176 +1,125 @@
 # overdub
 
-Take over the **action button** on an unlocked Echo Dot (2nd Generation) and
-present the Dot to Home Assistant as an **ESPHome device**, while stock Alexa
-keeps running.
+overdub runs on an unlocked Echo alongside stock Alexa, and presents the Echo
+to Home Assistant as an **ESPHome device**. Home Assistant adopts it with its
+own ESPHome integration: no custom component, no MQTT, and no Home Assistant
+credential on the Echo.
 
-- Home Assistant adopts it with its own ESPHome integration: no custom
-  component, no MQTT, no Home Assistant credential on the Dot.
-- The Dot reports presses and holds of its buttons, reports what it can read
-  about itself, and chimes on every press it takes.
-- It also joins Music Assistant as a Sendspin player, through its own speaker
+- The action and mute buttons report presses and holds as events.
+- After "Alexa", Home Assistant's Assist can answer instead of Amazon, through
+  Alexa's own listening.
+- The Echo joins Music Assistant as a Sendspin player, through its own speaker
   or a paired Bluetooth speaker.
+- A media player, sensors, and an update entity that installs signed releases.
 
-## Scope
+## Install
 
-- This runs on a Dot you own and have already unlocked. Nobody supports it,
-  and a FireOS update can break any of it.
-- **Alexa commands risk the account, not the Dot.** They reach an undocumented
-  Alexa app endpoint with the credential the Dot was registered with, which
-  carries the whole Amazon account and may sit outside Amazon's terms. Every
-  registered Dot offers them; read [Alexa commands](docs/usage.md#alexa-commands)
-  before you use one.
-- **Sendspin plays only for a paired server.** Pair Music Assistant with the
-  token the installer prints; until then it connects and plays nothing. Any
-  server that holds the token can pair, so treat it as a password; see
-  [SECURITY.md](SECURITY.md).
-- **Sendspin over Bluetooth needs a strong Wi-Fi link.** The Dot's Wi-Fi and
-  Bluetooth share one radio, and a weak link starves the stream (see
-  [docs/pitfalls.md](docs/pitfalls.md)). A stream settles in sync about 2
-  seconds after it starts. A speaker connecting or disconnecting mid-stream
-  costs up to about 1 second of audio.
-- Taking the action button takes it from Alexa. While the daemon holds it, the
-  button does not stop timers or alarms, talk, or enter setup mode. The
-  `Action button mode` select gives it back without stopping anything else.
-- Alexa still gets the mute key by default. The volume keys are untouched,
-  except while the Dot is muted (see
-  [Muting](docs/usage.md#muting-holds-the-volume-keys)).
-
-## How this differs from EchoMuse, echolocal and EchoGo
-
-The other projects on this hardware replace Alexa. This one adds to her. It
-takes only the action button, and the button goes back to her if the daemon
-dies.
-
-- [**EchoMuse**](https://github.com/wilbowes/EchoMuse): replaces the Alexa
-  firmware with a local voice assistant and media player for Home Assistant.
-  Its docs cover the amonet-biscuit unlock, the practical route to root.
-- [**echolocal**](https://github.com/ygelfand/echolocal): the same Dot, also
-  Go and the ESPHome API, with local wake word, LED ring, media player and a
-  Bluetooth proxy.
-- [**EchoGo**](https://github.com/Binozo/EchoGo): a Go SDK for the LEDs,
-  microphone, speaker and buttons, for writing the device software yourself.
-
-Use one of those for a local voice satellite without Amazon. Use this one to
-keep Alexa and add a Home Assistant button and some entities.
-
-## Requirements
-
-- An Echo Dot (2nd Generation), model **RS03QR** (printed on the underside),
-  codename biscuit, on Fire OS 6 8349 with firebreak's root adb. Everything
-  here was measured on that model.
-- An Echo (2nd Generation), codename radar, on the same build, runs it as
-  biscuit does.
-- An Echo Dot (3rd Generation), codename donut, on the same build, runs it
-  too.
-- overdub runs on Fire OS 6 only. A release before the move runs on Fire OS 5
-  with Magisk 17.3. The installer moves a Dot on Fire OS 5.5.5.4 to Fire OS 6
-  over USB with firebreak, and keeps its setup and keys.
-- `adb`, from Android
-  [platform-tools](https://developer.android.com/tools/releases/platform-tools),
-  and [uv](https://docs.astral.sh/uv/getting-started/installation/) on a
-  macOS, Linux or Windows machine. uv fetches the Python the installer needs.
-  A [release](#install-from-a-release) needs nothing else to install on an
-  unlocked Dot. Unlocking one needs firebreak; see
-  [Unlocking a Dot](#unlocking-a-dot).
-- To build it yourself: Go 1.25 or later, and an **Android NDK**
-  (`brew install --cask android-ndk` on macOS, or
-  [developer.android.com/ndk](https://developer.android.com/ndk)).
-  Set `ANDROID_NDK_HOME` to it.
-- Home Assistant on the same subnet as the Dot.
-
-## Unlocking a Dot
-
-overdub needs [firebreak](https://github.com/bboe/firebreak)'s default
-unlock, `fireos6`: Fire OS 6 8349 with an adbd that runs as root.
-[firebreak's README](https://github.com/bboe/firebreak#run-it) has the install
-commands for macOS, Linux and Windows. With the Dot on USB:
+You need [adb](https://developer.android.com/tools/releases/platform-tools)
+and [uv](https://docs.astral.sh/uv/getting-started/installation/) on macOS,
+Linux or Windows. With the Echo on USB:
 
 ```sh
-uvx firebreak@latest unlock              # unlocked Fire OS 6 8349
+uvx firebreak@latest unlock              # once: unlocked Fire OS 6 8349
 uvx overdub-installer@latest kitchen     # overdub, named kitchen
 ```
 
-Both directions, filmed from start to finish, the Dot beside the terminal. The
-films show the earlier scripts: `dot_root.py` and `dot_restore_stock.py`, which
-firebreak replaces, and `install.py`, which `overdub-installer` replaces:
+Read [Before you install](#before-you-install) first.
 
-<a href="https://youtu.be/yB-SI6i5EZc"><img src="https://img.youtube.com/vi/yB-SI6i5EZc/maxresdefault.jpg" alt="Video: rooting a stock Echo Dot to Fire OS 5" width="49%"></a>
-<a href="https://youtu.be/hwVIYQENaBY"><img src="https://img.youtube.com/vi/hwVIYQENaBY/maxresdefault.jpg" alt="Video: returning an unlocked Echo Dot to stock Fire OS 6" width="49%"></a>
+- [firebreak](https://github.com/bboe/firebreak) unlocks the Echo. It leaves
+  the Echo in setup mode, with an orange ring and no Wi-Fi: set it up in the
+  Alexa app. firebreak has already blocked the update hosts.
+- The name must be unique, in lowercase letters, digits, `-` or `_`. Home
+  Assistant puts it in front of every entity id.
+- The installer prints one line a step, the encryption key for Home
+  Assistant, and the pairing token for Music Assistant.
+- A first install ends by asking for one reboot. init reads overdub's service
+  only at boot.
+- An Echo on Fire OS 5.5.5.4 moves to Fire OS 6 over USB. The installer runs
+  firebreak, keeps the Echo's setup and keys, and reboots it.
+- Over the network, run `adb connect <address>:5555` first. With more than one
+  device, set `ANDROID_SERIAL` to the one to install on.
 
-- The unlocked Dot finishes in setup mode, with an orange ring and no Wi-Fi.
-  Home Assistant reaches it only over Wi-Fi, so add it in the Alexa app. That
-  is safe once unlocked: firebreak hides the updater and blocks the update
-  hosts.
-- The first install writes `/system/etc/init/overdub.rc`, which init reads
-  only at boot, so it ends asking for one reboot.
-- `deploy/dot_firmware.py` was the rooting script. It now prints the firebreak
-  command for its arguments, and runs it.
-
-### macOS
-
-Moved to [macOS](https://github.com/bboe/firebreak#macos) in firebreak's
-README.
-
-### Linux (Debian, Ubuntu)
-
-Moved to [Linux](https://github.com/bboe/firebreak#linux) in firebreak's
-README.
-
-### Windows
-
-Moved to [Windows](https://github.com/bboe/firebreak#windows) in firebreak's
-README.
-
-## Install from a release
-
-With [uv](https://docs.astral.sh/uv/getting-started/installation/) and `adb`,
-one command installs the latest release:
-
-```sh
-uvx overdub-installer@latest kitchen
-```
-
-`overdub-installer` is on PyPI from v0.4.1 on. Each version carries the
-release of the same number, binary included: `@0.4.1` installs v0.4.1, and
-`@0.4.2rc1` installs v0.4.2-rc1. To remove overdub and give the action button
-back to Alexa:
+To remove overdub:
 
 ```sh
 uvx overdub-installer@latest --uninstall
 ```
 
-Each [release](https://github.com/bboe/overdub/releases) also carries a
-`-fireos6` tarball with the binary, which a Dot downloads to update itself. The
-other tarball, with no `-fireos6`, is a stand-in for Fire OS 5 Dots and holds
-no binary.
+`@latest` is the newest release. `overdub-installer` is on PyPI from v0.4.1
+on: `@0.4.1` installs v0.4.1, and `@0.4.2rc1` installs v0.4.2-rc1.
+[docs/usage.md](docs/usage.md) shows the installer's output, how to verify a
+release, and how to build and install from source.
 
-The installer prints one line a step and the encryption key for Home Assistant.
-[docs/usage.md](docs/usage.md) shows its output, how to verify a release, and
-how to build and install from source.
+### Supported Echos
+
+All run Fire OS 6 8349 with firebreak's root adb:
+
+- Echo Dot (2nd Generation), codename biscuit, model **RS03QR** on its
+  underside. Everything here was measured on it first.
+- Echo (2nd Generation), codename radar.
+- Echo Dot (3rd Generation), codename donut.
+
+Releases before v0.4.0 ran on Fire OS 5 with Magisk.
 
 ## Home Assistant
 
-- The Dot announces itself over mDNS. It appears under
-  **Settings -> Devices & Services**, named after `-name`. Adding it asks only
-  for the encryption key the installer printed.
-- If it does not appear, use **Add integration -> ESPHome** with the Dot's
-  address and port `6053`. `adb shell ip -4 addr show wlan0` gives the address.
-  Discovery does not cross subnets.
-- Set a DHCP reservation. Home Assistant re-finds a moved device by name only
-  while discovery reaches it.
-- The Dot is the server; Home Assistant dials in to tcp/6053. The daemon opens
-  that port on the Dot's firewall.
+- The Echo announces itself over mDNS, under **Settings -> Devices &
+  Services**. Adding it asks only for the encryption key.
+- If it does not appear, add **ESPHome** by hand with the Echo's address and
+  port `6053`. `adb shell ip -4 addr show wlan0` gives the address. Discovery
+  does not cross subnets.
+- Home Assistant dials in to the Echo on tcp/6053. The daemon opens that port
+  in the Echo's firewall, so only the network between them can block it.
+- Give the Echo a DHCP reservation. Home Assistant finds a moved device again
+  only while discovery reaches it.
 
 > **The key is the whole of the access control.** ESPHome has no peer
-> allowlist, so anything that can route to the Dot may connect. A peer without
-> the key learns the device name and holds 1 of 8 slots for 10 seconds; 8 of
-> them keep Home Assistant off the Dot for as long as they like. The firewall
-> rule matches the interface, not a source range, so a VPN client on another
-> subnet is inside it. SECURITY.md has the measurement.
+> allowlist. A host without the key can hold 1 of 8 connection slots for 10
+> seconds at a time, and 8 such hosts keep Home Assistant out. The firewall
+> rule matches the interface, not a source address, so a VPN client on another
+> subnet is inside it. [SECURITY.md](SECURITY.md) has the details.
 
-[docs/usage.md](docs/usage.md) lists every entity and covers the button modes,
-playing audio, Alexa commands, network adb, uninstalling and troubleshooting.
+[docs/usage.md](docs/usage.md) lists every entity, and covers the button modes,
+voice, playing audio, Alexa commands, network adb and troubleshooting.
+
+## Before you install
+
+- It runs on an Echo you own and have unlocked. Nobody supports it, and a Fire
+  OS update can break it.
+- **Alexa commands put the Amazon account at risk.** They call an undocumented
+  Alexa app endpoint with the Echo's credential, which carries the whole
+  account. Every registered Echo offers them. Read
+  [Alexa commands](docs/usage.md#alexa-commands) before you use one.
+- overdub takes the action button from Alexa. While it holds the button, the
+  button does not stop timers or alarms, talk, or start setup mode. The
+  `Action button mode` select gives it back.
+- Alexa keeps the mute key by default. While the Echo is muted, overdub holds
+  the volume keys; see [Muting](docs/usage.md#muting-holds-the-volume-keys).
+- **The Sendspin pairing token is a password.** Any server that holds it can
+  pair with the Echo. Until a server pairs, the Echo connects and plays
+  nothing.
+- With a Bluetooth speaker, Sendspin needs a strong Wi-Fi link: Wi-Fi and
+  Bluetooth share one radio.
+
+## Other projects
+
+The community around unlocking Amazon devices and building custom projects on
+them has grown tremendously. HuskerMinion put together a fantastic
+[comparison page](https://huskerminion.github.io/techo5/comparison/) of some
+of the more popular projects in this space. I happen to be partial to
+[EchoMuse](https://github.com/wilbowes/EchoMuse), as I spend a decent amount
+of time in its Discord.
+
+Regardless, all these projects have one thing in common: they completely
+replace Alexa. overdub keeps her, and adds to her.
+
+## Videos
+
+Both directions, filmed from start to finish. They show the scripts that
+firebreak and `overdub-installer` replaced:
+
+<a href="https://youtu.be/yB-SI6i5EZc"><img src="https://img.youtube.com/vi/yB-SI6i5EZc/maxresdefault.jpg" alt="Video: rooting a stock Echo Dot to Fire OS 5" width="49%"></a>
+<a href="https://youtu.be/hwVIYQENaBY"><img src="https://img.youtube.com/vi/hwVIYQENaBY/maxresdefault.jpg" alt="Video: returning an unlocked Echo Dot to stock Fire OS 6" width="49%"></a>
 
 ## Documentation
 
@@ -179,21 +128,23 @@ defends against.
 
 - [Using overdub](docs/usage.md): installing, the entities, uninstalling,
   troubleshooting
-- [Hardware](docs/hardware.md): the input nodes, and testing against a live Dot
+- [Hardware](docs/hardware.md): the input nodes, and testing against a live
+  Echo
 - [Hard constraints](docs/constraints.md): what cannot change, and why
 - [The button](docs/button.md): the grab, the clone, the modes, the gestures
 - [The Home Assistant API](docs/api.md): the entities, the polls, the
   encryption
-- [Finding the Dot](docs/mdns.md): the mDNS responder and its adverts
+- [Finding the Echo](docs/mdns.md): the mDNS responder and its adverts
 - [Network adb, and the microphone](docs/device.md): what Home Assistant can
-  switch on the Dot itself
-- [Audio](docs/audio.md): making a sound here, and the chime
+  switch on the Echo itself
+- [Audio](docs/audio.md): making a sound, and the chime
 - [Alexa commands](docs/command.md): the credential, the text command
+- [Voice](docs/voice.md): Alexa's session, intercept, the voice satellite
 - [Music Assistant](docs/sendspin.md): the Sendspin client, its handshake, its
   clock
 - [Things that fail silently](docs/pitfalls.md): failures that report success
-- [Deployment](docs/deployment.md): installing and removing it
-- [Rooting](https://github.com/bboe/firebreak/blob/main/docs/rooting.md):
+- [Deployment](docs/deployment.md): the installer, releases, the boot script
+- [Unlocking](https://github.com/bboe/firebreak/blob/main/docs/rooting.md):
   firebreak's record of each step, in its own repository
 
 ## License
