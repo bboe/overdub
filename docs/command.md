@@ -106,7 +106,7 @@ Measured 2026-11-14 from the Dot, with its own identity.
   code stamps binds nothing at Amazon's end.
 - So the feature's scope is the whole account, and there is no opt-in: every
   registered Dot offers the box. Release installs already did, because the
-  tarball carried the jar and `install.py` installed it whenever present. The
+  tarball carried the jar and the installer installed it whenever present. The
   only lever is the registration. SECURITY.md and README.md say so.
 
 ## The headers

@@ -101,7 +101,7 @@ func TestEveryMintedAuthorityLandsOnTheSameName(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !slices.Equal(got, want) {
-			t.Fatalf("a minted authority is trusted as %v, want %v: deploy/uninstall.py "+
+			t.Fatalf("a minted authority is trusted as %v, want %v: overdub-installer's uninstall "+
 				"removes those paths by name and would leave these behind", got, want)
 		}
 	}

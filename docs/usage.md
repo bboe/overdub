@@ -45,6 +45,14 @@ shasum -a 256 -c SHA256SUMS      # or sha256sum -c
 gh attestation verify overdub-v1.0.0-fireos6.tar.gz --repo bboe/overdub
 ```
 
+The installer's wheel on PyPI is attested by the same workflow. It carries
+the binary the release signed:
+
+```sh
+uvx --python 3.12 pip download --no-deps overdub-installer==1.0.0
+gh attestation verify overdub_installer-1.0.0-py3-none-any.whl --repo bboe/overdub
+```
+
 A released binary reports its version. A local build prints
 `overdub (unversioned build)`:
 
@@ -59,9 +67,9 @@ stream. The version is the last line:
 overdub v1.0.0
 ```
 
-- The tarball carries no `build.sh`. `install.py` builds when it finds
-  `build.sh`, and otherwise installs `build/overdub` as it stands.
-- `build.sh` runs on macOS and Linux only. On Windows, `install.py` refuses a
+- The installer builds when it runs from a source tree, where `build.sh` is,
+  and otherwise installs the binary it carries.
+- `build.sh` runs on macOS and Linux only. On Windows, the installer refuses a
   source tree; install from a release.
 - Build it yourself to change anything, or to run only a binary you compiled.
 
@@ -81,7 +89,7 @@ This needs the repository, not the tarball.
 ## Installing from source
 
 ```sh
-deploy/install.py kitchen                          # binary, boot script, key
+uv run --no-project --python 3.12 installer/overdub_installer/__main__.py kitchen
 ```
 
 - Running it again is safe. It pushes only what differs from the Dot, and
@@ -92,7 +100,8 @@ deploy/install.py kitchen                          # binary, boot script, key
 
 ```sh
 adb devices                                   # serials
-ANDROID_SERIAL=<serial> deploy/install.py kitchen
+ANDROID_SERIAL=<serial> uv run --no-project --python 3.12 \
+  installer/overdub_installer/__main__.py kitchen
 ```
 
 What goes where:
@@ -108,18 +117,19 @@ The name:
 - **Required, and unique on your network.** Home Assistant prefixes every
   entity id with it. A second Dot under a name in use stops at a conflict menu.
 - Lowercase letters, digits, `-` and `_`; at most 63 characters; not starting
-  or ending with `-`. These are ESPHome's rules, and `install.py` enforces them.
+  or ending with `-`. These are ESPHome's rules, and the installer enforces
+  them.
 - Home Assistant identifies the device by its MAC, so a rename is accepted on
   the next connection. Entity ids keep the prefix they were created with.
 - A rename restarts the init service, so the new name runs at once.
-  `install.py` prints `REBOOT REQUIRED` only if init has not read
+  The installer prints `REBOOT REQUIRED` only if init has not read
   `overdub.rc` yet.
 - `<name>` below is the name **Home Assistant** knows the device by. If you
   rename the device there, the entity ids can follow, while the daemon log
   keeps the `-name` it was given.
 
 The first install ends asking for a reboot: init reads `overdub.rc` only at
-boot. After that, `install.py` starts or restarts the daemon itself. It is
+boot. After that, the installer starts or restarts the daemon itself. It is
 supervised. If it dies, the grab is released and the action button goes back
 to Alexa.
 
@@ -153,7 +163,7 @@ on or off: it happens on every Dot that installs the binary.
 Everything in the session is passed on unchanged, so Alexa answers as she did,
 and the daemon reads nothing out of what goes by.
 
-Three things change on the device, and `uninstall.py` undoes all three:
+Three things change on the device, and `--uninstall` undoes all three:
 
 | what | where |
 |---|---|
@@ -174,7 +184,7 @@ uninstall points Alexa back at Amazon whatever state the daemon is in.
 ## Uninstalling
 
 ```sh
-deploy/uninstall.py
+uvx overdub-installer@latest --uninstall
 ```
 
 - It removes the boot script first. A reboot part way through leaves nothing
@@ -477,7 +487,7 @@ sets it up that way at every boot, and overdub keeps the port open in the
 firewall. There is nothing to switch.
 
 - Connect with `adb connect <address>:5555`. `ANDROID_SERIAL` then picks it for
-  `install.py`.
+  the installer.
 - The computer that rooted the Dot always gets in: firebreak wrote its public
   key to `/adb_keys` on the system partition, which nothing here changes, so
   no call can lock you out, and none can revoke that key.
@@ -494,7 +504,7 @@ firewall. There is nothing to switch.
 
 #### A Dot rooted before firebreak v1.2.0
 
-If `install.py` warns `ro.adb.secure is not 1`, firebreak did not lock adb on
+If the installer warns `ro.adb.secure is not 1`, firebreak did not lock adb on
 this Dot. **Any host on its network gets a root shell,** and keys set from Home
 Assistant do nothing. Lock it like this, from the computer that rooted it,
 whose `~/.android/adbkey.pub` becomes the one key. docs/device.md says why
@@ -584,19 +594,19 @@ computer gets back in and any other gets `unauthorized`.
 - A Dot on v0.3.0 is offered a Fire OS 6 release, and its notes start with
   **Fire OS 5 Dots**. **Install** fails, normally with "this release changes
   the boot script, which an update does not replace; run its install.py
-  instead". Run `install.py` with the Dot on USB: it moves the Dot to Fire OS
+  instead". Run the installer with the Dot on USB: it moves the Dot to Fire OS
   6 with firebreak, keeps its setup and keys, and then installs. Earlier
   releases have no updater.
 - An update installs only a release signed with the overdub release key. A
   release that changes the boot script cannot install this way: the entity's
-  release notes then say to run `install.py` from that release.
+  release notes then say to run the installer from that release.
 - A release is on trial until Home Assistant has been connected to it for a
   minute. **Install** works again after that.
 - If the new release exits 3 times during its trial, the Dot goes back to the
   release it replaced. The log says `the update to <version> exited 3 times`,
   and the entity offers the release again, with a line at the top of its
   release notes saying it failed.
-- The first release that has this entity needs `install.py` and then one
+- The first release that has this entity needs the installer and then one
   reboot. Until that reboot, **Install** is refused, and the release notes say
   why.
 - A build from source has no version, so it lists no update entity.
@@ -605,7 +615,7 @@ computer gets back in and any other gets `unauthorized`.
 
 - The API speaks only ESPHome's `Noise_NNpsk0_25519_ChaChaPoly_SHA256`. There
   is no plaintext mode.
-- `deploy/install.py` generates the key when the Dot has none, and prints it
+- The installer generates the key when the Dot has none, and prints it
   once:
 
 ```
@@ -638,13 +648,13 @@ adb shell 'iptables -L INPUT -n -v | grep 6053'  # packet counter
 - **The device requires encryption**: Home Assistant has no key for this Dot.
   Give it the one the installer printed.
 - **Nothing starts; the log ends
-  `no such file or directory (deploy/install.py generates one)`**: there is no
-  key. Rerun `deploy/install.py <name>`.
+  `no such file or directory (overdub-installer generates one)`**: there is
+  no key. Run the installer again the way you first ran it.
 - **Nothing starts; the log says the key `decodes to N bytes`**: the key is
   corrupt. A reinstall keeps it, so delete it first:
   `adb shell 'rm -f /data/local/bin/.overdub-noise-key'`
 - **Nothing starts; the log says `NAME is unset`**: the boot script was
-  installed by hand. Rerun `deploy/install.py <name>`.
+  installed by hand. Run the installer again the way you first ran it.
 - **The mute button offers no intercept**: on every model. The press mutes the
   microphones in hardware, before the daemon sees it.
 - **Every keycode looks wrong**: the build. `GOARCH=arm` is required.

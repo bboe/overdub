@@ -51,7 +51,7 @@
   `build.sh` stamps `$OVERDUB_VERSION` through `-ldflags -X main.version`; the
   release job sets it from the tag. A local build leaves it empty and prints
   `overdub (unversioned build)`.
-- The variable has a prefix because it is ambient. `install.py` runs
+- The variable has a prefix because it is ambient. The installer runs
   `build.sh` in the caller's environment, and a bare `VERSION` from another
   project would stamp a binary nobody asked to stamp.
 
@@ -117,10 +117,10 @@
   still exercises the install and the uninstall.
 - One LIPC property outside this daemon's namespace is written,
   `com.amazon.puffin AVSEndpoint`, and two files outside `/data`, under
-  `/system`. All three are undone by `uninstall.py`, and docs/voice.md says
+  `/system`. All three are undone by `--uninstall`, and docs/voice.md says
   what happens if they are not.
 - In `intercept`, one `OUTPUT` rule cuts Amazon's hybrid engine off the
-  network. It lives only in the chain, and `uninstall.py` deletes it.
+  network. It lives only in the chain, and `--uninstall` deletes it.
 
 ## Sound
 

@@ -15,7 +15,12 @@ mtime="@$(git log -1 --pretty=%ct)"
 mkdir -p "$dir/build" "$dir/deploy"
 cp README.md LICENSE.txt THIRD-PARTY.txt "$dir/"
 cp -r docs "$dir/docs"
-cp deploy/install.py deploy/uninstall.py deploy/overdub.sh deploy/overdub.rc "$dir/deploy/"
+cp deploy/overdub.sh deploy/overdub.rc "$dir/deploy/"
+version=${tag#v}
+version=${version/-rc/rc}
+version=${version/-dev/.dev}
+sed "s/@VERSION /@$version /" deploy/install-stub.py > "$dir/deploy/install.py"
+chmod 755 "$dir/deploy/install.py"
 cp build/overdub "$dir/build/overdub"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="$mtime" -cf - "$dir" |
   gzip -n > "$dir-fireos6.tar.gz"
@@ -40,7 +45,7 @@ for f in LICENSE.txt THIRD-PARTY.txt build/overdub deploy/overdub.rc; do
   grep -qFx "$dir/$f" <<<"$names" ||
     { echo "not in the tarball: $f" >&2; exit 1; }
 done
-for f in install.py uninstall.py overdub.sh; do
+for f in install.py overdub.sh; do
   awk -v p="$dir/deploy/$f" '$1 == "-rwxr-xr-x" && $NF == p { ok = 1 } END { exit !ok }' <<<"$listing" ||
     { echo "not in the tarball, or not executable: deploy/$f" >&2; exit 1; }
 done

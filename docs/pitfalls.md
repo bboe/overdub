@@ -8,9 +8,9 @@ covering whatever you are about to touch.
 - Nothing executes the scripts: gofmt, vet, the tests and shellcheck only
   read them. CI asserts every tracked `.sh`, and each Python script in
   `deploy/`, is `100755`.
-- `install.py` asks two questions separately: does `build.sh` **exist**, and is
-  it executable. Merged, a source tree with stripped mode bits
-  (`core.fileMode=false`, an unpacked archive) takes the tarball branch,
+- The installer asks two questions separately: does `build.sh` **exist**, and
+  is it executable. Merged, a source tree with stripped mode bits
+  (`core.fileMode=false`, an unpacked archive) takes the prebuilt branch,
   installs a stale `build/overdub`, and prints `binary verified`.
 - `cp` onto the running binary fails with ETXTBSY, but toolbox `cp` exits 0,
   and `adb shell` exits 0 whatever happened remotely, so no exit status catches it.
@@ -28,7 +28,7 @@ covering whatever you are about to touch.
 - A reproducible binary cannot say what it was built from. `git checkout`
   carries modified files across a branch change, so the build is not the
   branch, and every check downstream passes on the wrong binary.
-- `overdub.rc` is the only reason anything runs. `install.py` writes it to
+- `overdub.rc` is the only reason anything runs. The installer writes it to
   `/system/etc/init` with `/` remounted read-write. A remount that fails leaves
   the `cp` failing, and the Dot does not start the daemon after its next
   reboot, with no log. The file's md5 is read back, as is the boot script's.
@@ -41,11 +41,11 @@ covering whatever you are about to touch.
 - `deploy/overdub.sh` is pushed with LF line ends whatever the checkout has. A
   Windows checkout with `core.autocrlf` gives CRLF, and the Dot's shell would
   then run the daemon as `-name kitchen\r`, which fails its name check.
-- `install.py` and `uninstall.py` hand `adb shell` one string. Windows rebuilds
-  the argument from a command line, and a single string survives that
-  unchanged. The two scripts ran this way on macOS, Linux and Windows, as
-  `su -c` and a quoted command on Fire OS 5; on Fire OS 6 adb is root and the
-  string is the command alone.
+- The installer hands `adb shell` one string. Windows rebuilds the argument
+  from a command line, and a single string survives that unchanged. The
+  install and uninstall scripts it replaced ran this way on macOS, Linux and
+  Windows, as `su -c` and a quoted command on Fire OS 5; on Fire OS 6 adb is
+  root and the string is the command alone.
 
 ## The cache partition
 
@@ -68,9 +68,9 @@ covering whatever you are about to touch.
 ## Paths and uids
 
 - `/data/local/bin` must be `0700`, and `mkdir -p` keeps whatever mode an
-  earlier install left. `install.py` chmods it and reads the mode back.
+  earlier install left. The installer chmods it and reads the mode back.
 - `adb push` does not carry the local mode, and `/data/local/tmp` is `0771`, so
-  a `0600` key lands `0666` and any uid can reach it by name. `install.py`
+  a `0600` key lands `0666` and any uid can reach it by name. The installer
   stages secrets through a `0700` directory of its own, then removes it. The
   binary and the boot script are not secret and use the shared directory.
 - There is no `/etc/resolv.conf`, so every Go lookup fails against `::1` with
@@ -204,7 +204,7 @@ transfer added any other way breaks on Windows and says nothing.
 - Outbound, `adb shell` on Windows expands LF to CRLF.
 - `exec-in` is binary-safe, but it returns before the Dot has finished and
   reports no status at all: `exec-in 'exit 7'` answers 0.
-- `install.py` pushes the binary, the boot script, the `.rc` file and the
+- The installer pushes the binary, the boot script, the `.rc` file and the
   keys. It reads back only text: md5s, modes, keys and a word of its own.
 - firebreak's
   [docs/rooting.md](https://github.com/bboe/firebreak/blob/main/docs/rooting.md#what-adb-shell-carries)
@@ -244,7 +244,7 @@ transfer added any other way breaks on Windows and says nothing.
 ## The device name
 
 - `-name` is required, has no default, and must be unique. The daemon checks it
-  as well as `install.py`, because the binary can be run by hand.
+  as well as the installer, because the binary can be run by hand.
 - A fixed default would give every Dot the same name. Home Assistant prefixes
   every entity id with it, so adding a second Dot stops in a conflict menu.
 - A MAC-derived default invents an identity ESPHome deliberately lacks: ESPHome
@@ -278,7 +278,7 @@ transfer added any other way breaks on Windows and says nothing.
   write does not leave the partition writable for the rest of the boot.
 - The files the daemon adds under `/system` always land under the same names,
   because each name is a hash of a subject that never changes. A test pins
-  them, and `uninstall.py` names them directly.
+  them, and `--uninstall` names them directly.
 - A certificate under the right name is not proof of trust. One from an earlier
   identity has the same name, and the daemon's umask of 077 wrote the first ones
   `0600`. So a file is trusted only when it holds this identity's certificate
@@ -288,7 +288,7 @@ transfer added any other way breaks on Windows and says nothing.
   use, at the daemon's start and again right after the write. The endpoint's
   reads and its write take 10 seconds each, and a read that fails during the
   read-back is tried again until the read-back's 15 seconds run out.
-- A path in `uninstall.py`'s sweep list that a later step removes aborts the run:
+- A path in `--uninstall`'s sweep list that a later step removes aborts the run:
   the sweep sees it, reports STILL PRESENT, and the steps after it never happen.
   The same ordering costs `rmdir /data/local/bin`, which has to come after
   everything that lives in there.

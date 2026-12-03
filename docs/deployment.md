@@ -2,7 +2,7 @@
 
 ## The name and the boot script
 
-- The device name is an argument to `install.py`, not an edit to the tracked
+- The device name is an argument to the installer, not an edit to the tracked
   boot script. A name kept there is one `git checkout` from empty, and the next
   install pushes that over a working Dot. The running supervisor still holds the
   old arguments, so nothing fails until the next reboot.
@@ -21,11 +21,11 @@
   the shell starts there and runs the binary from `/data`. Each denial is
   logged as `permissive=1` and allowed.
 - `/system` is read-only and verity is off: firebreak's Fire OS 6 unlock turns
-  it off. `install.py` remounts `/` read-write to write the `.rc` file and
+  it off. The installer remounts `/` read-write to write the `.rc` file and
   remounts it read-only after. Fire OS 6 mounts system as root, so the remount
   is of `/`.
 - init reads its `.rc` files only at boot. So the first install ends asking for
-  a reboot. After that, `install.py` restarts the service: a SIGTERM to the
+  a reboot. After that, the installer restarts the service: a SIGTERM to the
   daemon, so its handler withdraws the mDNS records and keeps the Sendspin
   delay, then `stop overdub`, a wait for `init.svc.overdub` to read
   `stopped`, and `start overdub`. The new boot script is read when the service
@@ -38,7 +38,7 @@
   the one pushed, read from `/proc/<pid>/cmdline`. So a rename run that died
   part way is finished by the next run.
 - A changed `.rc` file is different: init keeps the definition it read at
-  boot, so `install.py` prints `REBOOT REQUIRED` when it replaces one with
+  boot, so the installer prints `REBOOT REQUIRED` when it replaces one with
   other contents. Writing one where none was, after an uninstall, warns of
   nothing: init holds the definition the removed file gave it at boot, and
   nothing on the Dot records what that file said. If the reinstall changed
@@ -57,14 +57,14 @@
   firebreak's Fire OS 6 unlock disables `otad` and points Amazon's update hosts
   at `127.0.0.1`, so a rooted Dot can go on Wi-Fi.
 - The log is emptied each time the service starts: at boot, and at each
-  restart `install.py` makes.
+  restart the installer makes.
 - The loop truncates the log every 20 restarts. Otherwise a daemon that exits at
   once -- no key, say -- appends a failure every 5 seconds for the whole boot.
   It counts restarts itself because this toolbox has no `wc`.
-- Both scripts find the daemon by matching the last `ps` field against the
-  binary's path. This works because this toolbox's `ps` prints `argv[0]` alone.
-  A `ps` that printed the whole command line would match the name instead, and
-  both scripts would report success having done nothing.
+- The installer finds the daemon, to install and to uninstall, by matching the
+  last `ps` field against the binary's path. This works because this toolbox's
+  `ps` prints `argv[0]` alone. A `ps` that printed the whole command line would
+  match the name instead, and both would report success having done nothing.
 
 ## Going back after an update
 
@@ -101,9 +101,9 @@
   offer the same release as a clean update.
 - With the marker present and no `overdub.prev`, the loop logs that and keeps
   the new binary.
-- `install.py` removes the marker, the failure record and the `.prev` file.
+- The installer removes the marker, the failure record and the `.prev` file.
   Otherwise a binary it installed during a failing trial would be replaced by
-  the loop's next rollback, after `install.py` had printed its md5 as verified.
+  the loop's next rollback, after the installer had printed its md5 as verified.
 - The loop sets `OVERDUB_ROLLBACK=1` for the daemon. The daemon reads it to know
   that the loop it runs under can go back. A boot script installed without a
   reboot does not give this: the running loop still holds the old script.
@@ -115,7 +115,7 @@
 
 ## Updating over the API
 
-- `internal/update` does what `install.py` does for the binary, from the Dot
+- `internal/update` does what the installer does for the binary, from the Dot
   itself. docs/usage.md has what a user sees.
 - It reads the first 10 releases GitHub's API lists, not `releases/latest`.
   One Latest mark serves every kind of Dot, so it cannot tell a Fire OS 5 Dot
@@ -158,11 +158,11 @@
 | `refusal` | -- the words for a Dot it does not fit |
 
 - A `manifest` the updater does not know refuses with the one message the code
-  keeps, that the release needs a newer updater and its `install.py`. Raise it
+  keeps, that the release needs a newer updater and the installer. Raise it
   only for a change an older updater would read wrongly; a new field an older
   updater can ignore does not need it.
 - `manifest` is read before the rest, so a new format may change any other
-  field's type and an older updater still asks for its `install.py`.
+  field's type and an older updater still asks for the installer.
 - A `from` that is not a stable tag, such as `0.4.0`, fits no Dot. Read as no
   `from` at all, a typo would skip the step it names.
 - `deploy/release.json` is the manifest. The release job signs it with the
@@ -195,8 +195,10 @@
 - With no decoy, v0.3.0 offers nothing. It logs that the release lacks its
   tarball and checks again every 30 minutes, and the user is never told.
 - v1.0.0 removes the decoy, with its test and its lines in `deploy/package.sh`.
-  Releases from v1.0.0 on carry none.
-- The release's boot script, with this Dot's name put in as `install.py` does
+  Releases from v1.0.0 on carry none. v1.0.0 also removes
+  `deploy/install-stub.py` and its lines in `deploy/package.sh`, for the same
+  reason: it serves only Dots that missed every release in between.
+- The release's boot script, with this Dot's name put in as the installer does
   it, must equal the installed one byte for byte. An update does not replace
   the boot script. A broken one would stop the daemon at the next boot, where
   no rollback reaches.
@@ -211,8 +213,8 @@
   into place. The old binary is hard-linked to its `.prev` name first.
 - After the rename the daemon shuts down as it does on SIGTERM, and the loop
   starts the new binary 5 seconds later.
-- `install.py`'s applied stamp then names a pid and a binary md5 that do not
-  match, so the next `install.py` restarts the daemon once.
+- The installer's applied stamp then names a pid and a binary md5 that do not
+  match, so the next install restarts the daemon once.
 - `releasesURL` is a variable so that a test build can point it somewhere
   else: `OVERDUB_VERSION='v0.2.9 -X main.releasesURL=http://127.0.0.1:8099/releases'`
   stamps both, because `build.sh` passes the variable inside `-ldflags`.
@@ -249,7 +251,7 @@ that runs as root, and no `su`.
   binary it had.
 - `adb push` does not carry the local mode, and `/data/local/tmp` is
   world-traversable, so the API key goes through a `0700` directory. It
-  is read back to confirm it is gone, and `install.py` removes it on any exit
+  is read back to confirm it is gone, and the installer removes it on any exit
   it can catch: an error, Ctrl-C, SIGTERM or SIGHUP, and Ctrl-Break on Windows.
 - The first of those signals turns all of them off before cleanup starts. A
   closing terminal can send SIGHUP twice, and the second would otherwise kill
@@ -262,7 +264,7 @@ that runs as root, and no `su`.
 - Closing the console window on Windows ends the process without cleanup:
   Python gets no signal it can act on. A key left that way is never printed,
   and the next install keeps it. Delete it and install again.
-- `uninstall.py` removes the staging directory too, because a copy left there
+- `--uninstall` removes the staging directory too, because a copy left there
   is the live key.
 - No adb key is pushed: Home Assistant sets them, through the `set_adb_keys`
   action (docs/device.md). An install removes `bin/adb_keys`, where an
@@ -270,7 +272,7 @@ that runs as root, and no `su`.
 - Each file is compared with the Dot's copy before it is pushed, by md5. A
   match skips the push, not the read-back after it.
 - The daemon restarts only when the running one may not match what is
-  installed. After each verified restart, `install.py` writes
+  installed. After each verified restart, the installer writes
   `bin/.overdub-applied`: the new pid and the md5s of the binary and the API
   key. A later run skips the restart only when the running pid and both md5s
   match it.
@@ -294,7 +296,7 @@ that runs as root, and no `su`.
 
 ## Moving from Fire OS 5
 
-`install.py` on a Dot that reports Fire OS 5 moves it to Fire OS 6 before it
+On a Dot that reports Fire OS 5, the installer moves it to Fire OS 6 before it
 installs anything. firebreak's `unlock fireos6` does the move, in the
 foreground with the installer's `ANDROID_SERIAL`, and asks its own question
 before it writes.
@@ -337,7 +339,7 @@ before it writes.
 
 ## Uninstall
 
-`uninstall.py` works in this order:
+`--uninstall` works in this order:
 
 1. Delete the `.rc` file, alone, remounting `/` to do it. It is the only thing
    that starts the daemon at boot, so a reboot part way through leaves nothing
@@ -395,9 +397,9 @@ before it writes.
   section says the same.
 - The filter is an allowlist, not "anything echoed", because `adb` merges
   stderr into stdout and a linker warning would read as a leftover.
-- The Sendspin paths are Go constants too. `main_test.go` checks that
-  `install.py` names `sendspinKeyPath`, and that `uninstall.py` names it,
-  `sendspinPairsPath` and `sendspinLastPath`.
+- The Sendspin paths are Go constants too. `main_test.go` checks that the
+  installer names `sendspinKeyPath`, `sendspinPairsPath` and
+  `sendspinLastPath`.
 - The ports are Go constants (`apiPort`, `sendspin.Port`), which Python cannot
   read, so the script assigns its own constants. `main_test.go` compares them
   against both constants. The read-back alone would show a moved port only as a
@@ -427,16 +429,17 @@ before it writes.
 
 ## Releases
 
-- A release is a tarball. Building needs an NDK, so it carries the built
-  binary beside the scripts.
+- A release is a tarball for the Dot's own updater and a wheel for the
+  installer. Building needs an NDK, so both carry the built binary.
 - v0.3.0 and earlier were Fire OS 5 builds. v0.3.0's update entity is
   offered a Fire OS 6 release and cannot install it ("Updating over the API"
   says how). That is the change-over, not a regression: no Fire OS 6 build
-  runs on Fire OS 5, and `install.py` moves the Dot to Fire OS 6 through
+  runs on Fire OS 5, and the installer moves the Dot to Fire OS 6 through
   firebreak.
-- `install.py` builds when `build.sh` is beside it, and installs `build/overdub`
-  as it stands when it is not. The test is whether the file exists, not
-  whether it can run; docs/pitfalls.md says why.
+- The installer builds when it runs in a source tree, with `build.sh` two
+  directories above it, and installs the binary it carries when it does not.
+  The test is whether the file exists, not whether it can run;
+  docs/pitfalls.md says why.
 - The tarball's binary cannot be rebuilt from what is beside it and compared.
   So the release publishes `SHA256SUMS` and a provenance attestation naming the
   workflow run and commit, and `-version` names the tag. The source path stays
@@ -454,17 +457,28 @@ before it writes.
   committed public key, so a missing or wrong secret fails the release before
   anything is published.
 - A new key pair means a new binary. Dots running the old one refuse every
-  release signed by the new key, so they need one `install.py`.
+  release signed by the new key, so each needs one run of the installer.
 - `SHA256SUMS` names the tarball, and the tarball's name carries the tag. So
   the signature binds the hash to a version. A signed older release cannot
   pass for a newer one only while the daemon checks both halves: that the name
   it finds is the tag it fetched, and that the tag is newer than its own.
 - `THIRD-PARTY.txt` is in the tarball because the licenses compiled into the
   binary ask for it there. Source distribution does not need it.
-- The tarball carries no rooting script: rooting is firebreak's. Nothing
-  runs the tarball's copies, so `deploy/package.sh` lists the tarball and
-  checks that each of its 3 scripts is there and executable, and that the
-  binary, the `.rc` file and both license files are there.
+- The tarball carries no installer: the wheel does, and rooting is
+  firebreak's. Its `deploy/install.py` is `deploy/install-stub.py`, which
+  prints the `uvx overdub-installer@<version>` command for that release and
+  exits 1. A daemon from v0.4 or earlier refuses an update that changes the
+  boot script or needs a newer updater, and says "run its install.py". The
+  stub keeps that sentence true. `package.sh` writes the version into it in
+  PyPI's spelling: `v0.4.1-rc1` gives `0.4.1rc1`.
+- The stub keeps the name `install.py` in the tarball, because that is the
+  name those daemons give. A daemon with the merged installer names
+  `overdub-installer` instead, so the stub matters only to a Dot still on
+  v0.4 or earlier.
+- Nothing runs the tarball's scripts before a Dot does, so
+  `deploy/package.sh` lists the tarball and checks that the stub and the boot
+  script are there and executable, and that the binary, the `.rc` file and
+  both license files are there.
 - `deploy/package.sh` builds the tarballs, `release.json`'s copy and
   `SHA256SUMS`. The release job runs it with the tag, and the build job runs
   it on every pull request with `v0.0.0-dev0`. So a packaging mistake fails
@@ -509,12 +523,12 @@ before it writes.
 ## The installer on PyPI
 
 - `uvx overdub-installer@latest <name>` is the one-line install, and
-  `uvx overdub-installer@latest --uninstall` the one-line uninstall. The wheel
-  carries `install.py`, `uninstall.py`, the boot script, the `.rc` file and
-  the binary under `overdub_installer/`. Its entry point, in `__main__.py`,
-  runs `uninstall.py` when the first argument is `--uninstall`, and
-  `install.py` otherwise. With no `build.sh` beside it, `install.py` installs
-  the binary it carries, as it does from the tarball.
+  `uvx overdub-installer@latest --uninstall` the one-line uninstall. The
+  installer is one module, `overdub_installer/__main__.py`, and the wheel
+  carries the boot script, the `.rc` file and the binary beside it. Install
+  and uninstall share its adb, output and read-back helpers.
+- It needs Python 3.12 or later, as firebreak does. uvx fetches one when the
+  machine has none.
 - `--uninstall` is a flag rather than an `uninstall` subcommand, because
   `uninstall` is a valid device name. A second command in the same package
   would need `uvx --from`, since uvx runs the command named after the
@@ -526,9 +540,9 @@ before it writes.
   release job attests the tarball, so `gh attestation verify` checks either.
 - `overdub` on PyPI is an unrelated project, hence the longer name.
 - `deploy/wheel.sh` builds the wheel around `build/overdub`, and checks that
-  it carries the entry point, those 5 files and both license files. Then it
-  runs `--help` and `--uninstall --help` through `uvx`, which reach each
-  script's argument parser, so a broken entry point fails the pull request.
+  it carries the module, the boot script, the `.rc` file, the binary and both
+  license files. Then it runs `--help` through `uvx`, which reaches the
+  argument parser, so a broken entry point fails the pull request.
 - It takes `installer/` from the commit with `git archive`, so an
   uncommitted edit or a local `__pycache__` does not change the wheel.
 - The license expression names every license in the binary, not only

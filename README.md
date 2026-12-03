@@ -64,14 +64,15 @@ keep Alexa and add a Home Assistant button and some entities.
 - An Echo Dot (3rd Generation), codename donut, on the same build, runs it
   too.
 - overdub runs on Fire OS 6 only. A release before the move runs on Fire OS 5
-  with Magisk 17.3. `install.py` moves a Dot on Fire OS 5.5.5.4 to Fire OS 6
-  over USB with firebreak, and keeps its setup and keys. That needs
-  [uv](https://github.com/bboe/firebreak#run-it).
+  with Magisk 17.3. The installer moves a Dot on Fire OS 5.5.5.4 to Fire OS 6
+  over USB with firebreak, and keeps its setup and keys.
 - `adb`, from Android
   [platform-tools](https://developer.android.com/tools/releases/platform-tools),
-  and Python 3.9 or later on a macOS, Linux or Windows machine. A
-  [release](#install-from-a-release) needs nothing else to install on a rooted
-  Dot. Rooting one needs firebreak; see [Rooting a Dot](#rooting-a-dot).
+  and [uv](https://docs.astral.sh/uv/getting-started/installation/) on a
+  macOS, Linux or Windows machine. uv fetches the Python the installer needs.
+  A [release](#install-from-a-release) needs nothing else to install on an
+  unlocked Dot. Rooting one needs firebreak; see
+  [Rooting a Dot](#rooting-a-dot).
 - To build it yourself: Go 1.25 or later, and an **Android NDK**
   (`brew install --cask android-ndk` on macOS, or
   [developer.android.com/ndk](https://developer.android.com/ndk)).
@@ -131,24 +132,17 @@ uvx overdub-installer@latest kitchen
 
 `overdub-installer` is on PyPI from v0.4.1 on. Each version carries the
 release of the same number, binary included: `@0.4.1` installs v0.4.1, and
-`@0.4.2rc1` installs v0.4.2-rc1.
-
-Each [release](https://github.com/bboe/overdub/releases) also carries a
-`-fireos6` tarball with the scripts and the binary, already built. The other
-tarball, with no `-fireos6`, is a stand-in for Fire OS 5 Dots and holds no
-binary. To install from the tarball:
+`@0.4.2rc1` installs v0.4.2-rc1. To remove overdub and give the action button
+back to Alexa:
 
 ```sh
-tar xf overdub-v1.0.0-fireos6.tar.gz
-overdub-v1.0.0/deploy/install.py kitchen
+uvx overdub-installer@latest --uninstall
 ```
 
-On Windows, in PowerShell:
-
-```powershell
-tar xf overdub-v1.0.0-fireos6.tar.gz
-py -3 overdub-v1.0.0\deploy\install.py kitchen
-```
+Each [release](https://github.com/bboe/overdub/releases) also carries a
+`-fireos6` tarball with the binary, which a Dot downloads to update itself. The
+other tarball, with no `-fireos6`, is a stand-in for Fire OS 5 Dots and holds
+no binary.
 
 The installer prints one line a step and the encryption key for Home Assistant.
 [docs/usage.md](docs/usage.md) shows its output, how to verify a release, and

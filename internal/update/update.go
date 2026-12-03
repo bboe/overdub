@@ -101,7 +101,7 @@ type Manifest struct {
 
 func (m Manifest) Refuses(board, current string) string {
 	if m.Manifest != ManifestVersion {
-		return "it needs a newer updater than this Dot's; run its install.py"
+		return "it needs a newer updater than this Dot's; install it with overdub-installer"
 	}
 	if !slices.Contains(m.Platforms, Platform) || (len(m.Boards) > 0 && !slices.Contains(m.Boards, board)) ||
 		(m.From != "" && (!stable.MatchString(m.From) || Newer(m.From, current))) {
@@ -368,7 +368,7 @@ func (u *Updater) install() error {
 	}
 	if !u.Rollback {
 		return errors.New("the boot script's loop cannot go back to this binary if the update" +
-			" fails; run install.py from this release and reboot the Dot once")
+			" fails; install this release with overdub-installer and reboot the Dot once")
 	}
 	log.Printf("update: installing %s", r.version)
 	u.publish(true, 0)
@@ -515,7 +515,7 @@ func (u *Updater) checkBoot(boot []byte) error {
 	}
 	if !bytes.Equal(have, want) {
 		return errors.New("this release changes the boot script, which an update does not" +
-			" replace; run its install.py instead")
+			" replace; install it with overdub-installer instead")
 	}
 	return nil
 }

@@ -14,8 +14,9 @@ was measured on hardware rather than reasoned out.
 
 ```sh
 ./build.sh                  # the only supported build; needs an NDK
-deploy/install.py <name>    # build, push, install over adb
-deploy/uninstall.py         # remove it again, and give the button back
+# build, push, install; then remove it again and give the button back
+uv run --no-project --python 3.12 installer/overdub_installer/__main__.py <name>
+uv run --no-project --python 3.12 installer/overdub_installer/__main__.py --uninstall
 gofmt -l .                  # expected to be silent
 GOOS=linux GOARCH=arm GOARM=7 go vet ./...    # the target, not the runner
 
@@ -86,7 +87,7 @@ pages imported below apply to everything. Read the page for a subsystem
 - `docs/device.md`: network adb, restarting the Dot, the microphone mute, a
   persisted setting
 - `docs/audio.md`: making a sound, or playing one
-- `docs/deployment.md`: `install.py`, `uninstall.py`, the boot script
+- `docs/deployment.md`: the installer, the uninstall, the boot script
 - rooting: firebreak's
   [docs/rooting.md](https://github.com/bboe/firebreak/blob/main/docs/rooting.md).
   `deploy/dot_firmware.py` only translates its arguments and runs firebreak.

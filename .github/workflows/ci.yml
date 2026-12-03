@@ -111,8 +111,8 @@ jobs:
       # the outcome worth avoiding.
       - run: SENDSPIN_INTEROP=1 go test -count=1 -run TestInteropWithTheReferenceServer ./internal/sendspin/
 
-  # The four Python scripts in deploy/ promise stock macOS's /usr/bin/python3,
-  # which is 3.9. Nothing else here runs them, and a newer
+  # dot_firmware.py and the tarball's install.py stub promise stock macOS's
+  # /usr/bin/python3, which is 3.9. Nothing else here runs it, and a newer
   # interpreter accepts syntax 3.9 rejects. --help also runs every top-level
   # import and statement, and running the file itself checks its shebang and
   # executable bit.
@@ -123,7 +123,13 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version: '3.9'
-      - run: python -X oldparser -m py_compile deploy/dot_firmware.py
+      - run: python -X oldparser -m py_compile deploy/dot_firmware.py deploy/install-stub.py
+      - name: The install.py stub prints the uvx command and fails
+        run: |
+          status=0
+          got=$(./deploy/install-stub.py 2>&1) || status=$?
+          [ "$status" = 1 ] && grep -qF 'uvx overdub-installer@' <<<"$got" ||
+            { echo "install-stub.py: status $status, output: $got"; exit 1; }
       # dot_firmware.py runs firebreak, which needs the network, so a uvx that
       # echoes its arguments stands in. The target is translated, the flags
       # pass through, and the exit status comes back.
@@ -146,10 +152,6 @@ jobs:
           check 'firebreak@latest --short amonet-biscuit-v1.1.0' --short v1
           check 'firebreak@latest amonet-biscuit-v2.0.0' v2
           check 'firebreak@latest stock 8146' stock 8146
-      - run: python -X oldparser -m py_compile deploy/install.py
-      - run: ./deploy/install.py --help
-      - run: python -X oldparser -m py_compile deploy/uninstall.py
-      - run: ./deploy/uninstall.py --help
 
   # The hooks a contributor may not have installed: CodeSorter's order and
   # ruff's lint and format, against ruff.toml.

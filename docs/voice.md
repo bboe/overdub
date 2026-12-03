@@ -74,17 +74,17 @@ Measured on biscuit, Fire OS 6 8349.
 - One file under `/data/local/bin`, which the daemon creates on first run, and
   two under `/system`: `cacerts/4c55d173.0` and `cacerts-sha1/cbac1ab7.0`. Each
   always lands under the same name, so nothing has to be kept to remember it
-  by; `internal/avs` pins both names with a test, and `uninstall.py` names them
+  by; `internal/avs` pins both names with a test, and `--uninstall` names them
   directly.
 
-`uninstall.py` undoes all three and reads each one back. docs/deployment.md has
+`--uninstall` undoes all three and reads each one back. docs/deployment.md has
 that order and why it is that order.
 
 ## What depends on it staying up
 
 **If the daemon is not running, Alexa cannot answer.** The endpoint still points
 at it. A clean shutdown puts it back, but init stops the daemon with SIGKILL, so
-only `uninstall.py` reliably does. The boot script restarts a daemon that died 5
+only `--uninstall` reliably does. The boot script restarts a daemon that died 5
 seconds later.
 
 ## The voice mode
@@ -190,7 +190,7 @@ satellite, and Amazon never sees it.
   netd rebuilds the chain. The re-assert checks, under the chain lock, that
   the cut is still wanted, so one that lands just after a restore does not
   put the rule back. Leaving `intercept`, a clean shutdown, a daemon
-  start in another mode and `uninstall.py` all delete it. A reboot clears it
+  start in another mode and `--uninstall` all delete it. A reboot clears it
   too.
 - No turn goes to Amazon in this mode. When Home Assistant has not
   subscribed, the Dot has no clip player, a turn is already running, or the

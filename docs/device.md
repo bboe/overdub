@@ -65,10 +65,10 @@ on without a cable.
 - The API key is enough to install a key, and an adb key is a root shell. The
   API key can already install a firmware update, so this asks no more trust of
   it than that does.
-- `install.py` pushes no key. It removes `/data/local/bin/adb_keys`, where
+- The installer pushes no key. It removes `/data/local/bin/adb_keys`, where
   an earlier install put one, and the copy in `/data/misc/adb/adb_keys` when
   the md5s match: that copy still opened adb. It warns when `ro.adb.secure`
-  is not 1. `uninstall.py` removes the keys set from Home Assistant;
+  is not 1. `--uninstall` removes the keys set from Home Assistant;
   `/adb_keys` still opens adb.
 
 ### A Dot rooted before the lock
@@ -78,7 +78,7 @@ on without a cable.
   network gets a root shell, and keys set from Home Assistant are not
   consulted. A reboot does not change it: the file is on the system
   partition. Seen on main-bedroom, a radar on 8149.
-- `install.py` asks whether `getprop ro.adb.secure` is 1 with a word of its
+- The installer asks whether `getprop ro.adb.secure` is 1 with a word of its
   own, so a failed `adb shell` or a stray stderr line does not raise the
   warning.
 - The fix is firebreak's lock, done on the running Dot to both slots:

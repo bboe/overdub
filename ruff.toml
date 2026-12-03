@@ -1,6 +1,9 @@
 preview = true
 target-version = "py39"
 
+[per-file-target-version]
+"installer/**" = "py312"
+
 [lint]
 ignore = [
     # the code carries no explanatory comments; see CLAUDE.md
@@ -25,6 +28,14 @@ select = ["ALL"]
     # the module docstring is the --help text
     "missing-blank-line-after-summary",
     # driving adb and fastboot with fixed argument lists is the scripts' purpose
+    "start-process-with-partial-path",
+    "subprocess-without-shell-equals-true",
+    "suspicious-subprocess-import",
+]
+"installer/overdub_installer/*.py" = [
+    # the module docstring is the --help text
+    "missing-blank-line-after-summary",
+    # driving adb with fixed argument lists is the installer's purpose
     "start-process-with-partial-path",
     "subprocess-without-shell-equals-true",
     "suspicious-subprocess-import",

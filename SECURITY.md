@@ -58,7 +58,7 @@ sign is a finding.
 
 ## The install path
 
-`deploy/install.py` reads every step back off the device rather than trusting an
+The installer reads every step back off the device rather than trusting an
 exit status, because nothing in that path reports its own failure: `cp` onto a
 running binary fails silently, and `adb shell` exits 0 whatever happened
 remotely. A way to make an install report success while placing something else

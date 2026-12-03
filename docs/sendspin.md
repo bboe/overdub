@@ -98,7 +98,7 @@ Binary size, measured on a linux/arm build of the daemon:
   place with `link`, which fails if the key exists. Two daemons racing on first
   boot (the supervisor respawns every 5 seconds) either win the link or read a
   complete file. A kill between write and link leaves the temporary file, so
-  `uninstall.py` sweeps `<key>.new-*`.
+  `--uninstall` sweeps `<key>.new-*`.
 
 ### The pairing token
 
@@ -114,11 +114,11 @@ Binary size, measured on a linux/arm build of the daemon:
 - The Sentinel's `psk_id` has neither `-` nor `_`, so it cannot tell base64url
   from standard base64. `SHA-256("5")` as a PSK gives a `psk_id` with both. The
   wrong alphabet would fail about 3 pairings in 4.
-- **There are 2 encoders and no decoder.** `install.py` builds the token to
+- **There are 2 encoders and no decoder.** The installer builds the token to
   print it. The daemon builds it to answer Home Assistant's
   `SendspinPairingTokenRequest`. The daemon never reads a token: the server
   does. The Go encoder is tested against the spec's reference vector.
-- Python's standard library has no X25519, so `install.py` derives the public
+- Python's standard library has no X25519, so the installer derives the public
   key with the RFC 7748 ladder. It matches the RFC's two vectors, and 200
   random keys decoded through `aiosendspin`'s `decode_psk_token` gave back the
   `client_id` and PSK.
@@ -128,7 +128,7 @@ Binary size, measured on a linux/arm build of the daemon:
 - The token is `client_key || pairing_psk`: printing it hands over the key
   file. `/data/local/tmp` is `drwxrwx--x` and `overdub.log` is `-rw-r--r--`,
   so every uid can read the log, and it travels in any `adb pull`.
-- The daemon logs the `client_id` only. `install.py` reads the key file with
+- The daemon logs the `client_id` only. The installer reads the key file with
   toybox `od`, builds the token on the host, and prints it to the terminal.
   The daemon sends the token only inside the ESPHome API's encrypted session,
   and only when asked.
@@ -175,12 +175,12 @@ Binary size, measured on a linux/arm build of the daemon:
 ### Pairing records
 
 - `sendspinLastPath` holds the last-playback server; "What a peer can make the
-  daemon do" has it. `uninstall.py` removes it too.
+  daemon do" has it. `--uninstall` removes it too.
 - `sendspinPairsPath` holds one 64-byte record per server: the server's public
   key, then the long-term PSK. The file is `0600`, and a load refuses one that
   group or other can read, as for the key file.
 - A save writes `<pairs>.new-<random>`, syncs it, and renames it into place.
-  `uninstall.py` removes the file and sweeps the temporaries.
+  `--uninstall` removes the file and sweeps the temporaries.
 - **Capacity is `maxConns + 1`, 9 records.** The spec asks for at least 5, and
   for an evictable record whenever a pairing completes. At most 8 connections
   can hold a record open, so one is always free.
@@ -779,7 +779,7 @@ listener closed, rule deleted and no longer re-asserted, sessions ended.
 
 ### Uninstalling takes the identity
 
-`uninstall.py` removes the Sendspin key with the ESPHome one and reads both
+`--uninstall` removes the Sendspin key with the ESPHome one and reads both
 back. A leftover key would not look like a failure, and the token from it would
 stay valid.
 
@@ -908,8 +908,9 @@ Each is refused, and each has a test that fails without it.
 - So every stop that can writes first: switch off, signal, stuck key, ESPHome
   listener returning, and `serve` returning an error. Each closes the listener
   and waits for the client to stop serving. `os.Exit` runs no deferred
-  function, and `install.py` stops the old daemon with `SIGTERM` when the running
-  daemon may not match what is installed; docs/deployment.md says when.
+  function, and the installer stops the old daemon with `SIGTERM` when the
+  running daemon may not match what is installed; docs/deployment.md says
+  when.
 - Each wait is bounded by `sendspinFlush` (2 seconds); a write still running
   is abandoned. That needs a write 50 times slower than any observed.
 - The keeper's wake is cleared before the keeper stops. A set arriving then

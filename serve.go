@@ -797,7 +797,7 @@ func commandReady(registered, known bool) bool { return registered || !known }
 func loadPSK(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("%w (deploy/install.py generates one)", err)
+		return nil, fmt.Errorf("%w (overdub-installer generates one)", err)
 	}
 	psk, err := esphome.DecodeNoisePSK(string(raw))
 	if err != nil {
@@ -1324,7 +1324,7 @@ func sendspinKeys() (sendspin.Keys, *sendspin.Records, bool) {
 		log.Printf("sendspin: %v; the dot will not join a music assistant group", err)
 		return sendspin.Keys{}, nil, false
 	}
-	log.Printf("sendspin: client %s, servers paired: %d; install.py prints the"+
+	log.Printf("sendspin: client %s, servers paired: %d; overdub-installer prints the"+
 		" pairing token", keys.Identity.ClientID(), records.Len())
 	return keys, records, true
 }

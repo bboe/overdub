@@ -68,14 +68,16 @@ func TestTheReleaseKeyChecksWhatTheReleaseJobSigns(t *testing.T) {
 	}
 }
 
+const installer = "installer/overdub_installer/__main__.py"
+
 func TestUninstallDeletesTheRuleTheDaemonOpens(t *testing.T) {
-	script, err := os.ReadFile("deploy/uninstall.py")
+	script, err := os.ReadFile(installer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	shape := fmt.Sprintf("-i %s -p tcp --dport {port} -j ACCEPT", wifiIface)
 	if !strings.Contains(string(script), shape) {
-		t.Errorf("deploy/uninstall.py deletes no rule matching %q, and the daemon adds exactly that",
+		t.Errorf(installer+" deletes no rule matching %q, and the daemon adds exactly that",
 			shape)
 	}
 	assigned := map[string]string{}
@@ -99,40 +101,77 @@ func TestUninstallDeletesTheRuleTheDaemonOpens(t *testing.T) {
 	}
 	for _, port := range []int{apiPort, sendspin.Port} {
 		if !looped[strconv.Itoa(port)] {
-			t.Errorf("deploy/uninstall.py deletes no rule for tcp/%d, which the daemon opens", port)
+			t.Errorf(installer+" deletes no rule for tcp/%d, which the daemon opens", port)
 		}
 	}
 }
 
 func TestUninstallRestoresTheHybridEngine(t *testing.T) {
-	script, err := os.ReadFile("deploy/uninstall.py")
+	script, err := os.ReadFile(installer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := fmt.Sprintf("HYBRID_UID = %d\n", device.HybridUID); !strings.Contains(string(script), want) {
-		t.Errorf("deploy/uninstall.py does not carry %q, so it would leave the daemon's cut in place", want)
+		t.Errorf(installer+" does not carry %q, so it would leave the daemon's cut in place", want)
 	}
 	if want := `OUTPUT ! -o lo -m owner --uid-owner {HYBRID_UID} -j REJECT`; !strings.Contains(string(script), want) {
-		t.Errorf("deploy/uninstall.py deletes no rule matching %q, and the daemon adds exactly that", want)
+		t.Errorf(installer+" deletes no rule matching %q, and the daemon adds exactly that", want)
 	}
 }
 
-func TestTheScriptsNameTheSendspinFilesTheDaemonKeeps(t *testing.T) {
-	for _, c := range []struct {
-		script string
-		paths  []string
-	}{
-		{"deploy/install.py", []string{sendspinKeyPath}},
-		{"deploy/uninstall.py", []string{sendspinKeyPath, sendspinPairsPath, sendspinLastPath}},
-	} {
-		script, err := os.ReadFile(c.script)
-		if err != nil {
-			t.Fatal(err)
+func TestTheInstallerNamesTheSendspinFilesTheDaemonKeeps(t *testing.T) {
+	script, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{sendspinKeyPath, sendspinPairsPath, sendspinLastPath} {
+		if !strings.Contains(string(script), `"`+path+`"`) {
+			t.Errorf("%s does not name %s, which the daemon keeps", installer, path)
 		}
-		for _, path := range c.paths {
-			if !strings.Contains(string(script), `"`+path+`"`) {
-				t.Errorf("%s does not name %s, which the daemon keeps", c.script, path)
+	}
+}
+
+func installerFunction(t *testing.T, name string) string {
+	t.Helper()
+	script, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, ok := strings.Cut(string(script), "\ndef "+name+"(")
+	if !ok {
+		t.Fatalf("%s has no def %s", installer, name)
+	}
+	body, _, _ = strings.Cut(body, "\ndef ")
+	return body
+}
+
+func TestInstallWritesWhatTheDaemonReads(t *testing.T) {
+	for _, c := range []struct {
+		function string
+		says     []string
+	}{
+		{"install_api_key", []string{"cp {STAGE}/k.txt {KEY}\\n"}},
+		{"install_binary", []string{
+			"rm -f {TRIAL} {FAILED} {BINARY}.prev", "mv -f {BINARY}.new {BINARY}\\n", "mv -f {BOOT}.new {BOOT}\\n",
+		}},
+	} {
+		body := installerFunction(t, c.function)
+		for _, want := range c.says {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s() in %s does not say %q, and the daemon or the boot script relies on it", c.function, installer, want)
 			}
+		}
+	}
+}
+
+func TestUninstallRemovesWhatTheDaemonWrites(t *testing.T) {
+	body := installerFunction(t, "uninstall")
+	for _, name := range []string{
+		"{BOOT}", "{BINARY}", "{BINARY}.prev", "{TRIAL}", "{FAILED}", "{KEY}",
+		"{SENDKEY}", "{SENDPAIRS}", "{SENDLAST}", "{VOICEID}",
+	} {
+		if !strings.Contains(body, name) {
+			t.Errorf("uninstall() in %s does not act on %s, which the daemon or the installer writes", installer, name)
 		}
 	}
 }
@@ -146,22 +185,22 @@ func TestUninstallNamesWhatTheVoiceRelayLeaves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.ReadFile("deploy/uninstall.py")
+	script, err := os.ReadFile(installer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range append(paths, voiceIdentityPath) {
 		if !strings.Contains(string(script), `"`+name+`"`) {
-			t.Errorf("deploy/uninstall.py does not name %s, which the voice relay leaves on the device", name)
+			t.Errorf(installer+" does not name %s, which the voice relay leaves on the device", name)
 		}
 	}
 	if want := fmt.Sprintf("VOICE_PORT = %d\n", voicePort); !strings.Contains(string(script), want) {
-		t.Errorf("deploy/uninstall.py does not carry %q: it puts Alexa back only when she reads the relay,"+
+		t.Errorf(installer+" does not carry %q: it puts Alexa back only when she reads the relay,"+
 			" and deletes the loopback rules by this port", want)
 	}
 	if !strings.Contains(string(script), `VOICEURL = f"https://127.0.0.1:{VOICE_PORT}"`) ||
 		voiceAddr != fmt.Sprintf("127.0.0.1:%d", voicePort) {
-		t.Errorf("deploy/uninstall.py's VOICEURL is not https://127.0.0.1:{VOICE_PORT}, or voiceAddr %s"+
+		t.Errorf(installer+"'s VOICEURL is not https://127.0.0.1:{VOICE_PORT}, or voiceAddr %s"+
 			" is not on voicePort %d, which the loopback rules open", voiceAddr, voicePort)
 	}
 }
@@ -172,10 +211,10 @@ func TestTheScriptsNameThePathsAnUpdateUses(t *testing.T) {
 		names  []string
 	}{
 		{"deploy/overdub.sh", []string{"=" + trialPath + "\n", "=" + prevPath + "\n", "=" + failedPath + "\n"}},
-		{"deploy/uninstall.py", []string{
-			`"` + trialPath + `"`, `"` + failedPath + `"`, `"` + binPath + `"`, `BIN + ".prev"`,
+		{installer, []string{
+			`"` + bootPath + `"`, `"` + trialPath + `"`, `"` + failedPath + `"`, `"` + binPath + `"`,
+			`BINARY + ".prev"`,
 		}},
-		{"deploy/install.py", []string{`"` + bootPath + `"`, `"` + trialPath + `"`, `"` + failedPath + `"`}},
 	} {
 		script, err := os.ReadFile(c.script)
 		if err != nil {
@@ -189,35 +228,33 @@ func TestTheScriptsNameThePathsAnUpdateUses(t *testing.T) {
 	}
 }
 
-func TestTheScriptsUseTheKeyPathTheDaemonReads(t *testing.T) {
-	for _, name := range []string{"deploy/install.py", "deploy/uninstall.py"} {
-		script, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		named, acts := false, false
-		for _, line := range strings.Split(string(script), "\n") {
-			trimmed := strings.TrimSpace(line)
-			inert := strings.HasPrefix(trimmed, "KEY = ") ||
-				strings.HasPrefix(trimmed, "#") ||
-				strings.Contains(trimmed, "adb shell '")
-			if strings.Contains(line, noiseKeyPath) {
-				named = true
-				if !inert {
-					acts = true
-				}
-				continue
-			}
-			if !inert && strings.Contains(line, "{KEY}") {
+func TestTheInstallerUsesTheKeyPathTheDaemonReads(t *testing.T) {
+	script, err := os.ReadFile(installer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, acts := false, false
+	for _, line := range strings.Split(string(script), "\n") {
+		trimmed := strings.TrimSpace(line)
+		inert := strings.HasPrefix(trimmed, "KEY = ") ||
+			strings.HasPrefix(trimmed, "#") ||
+			strings.Contains(trimmed, "adb shell '")
+		if strings.Contains(line, noiseKeyPath) {
+			named = true
+			if !inert {
 				acts = true
 			}
+			continue
 		}
-		if !named {
-			t.Errorf("%s never spells %q, so it acts on some other path", name, noiseKeyPath)
+		if !inert && strings.Contains(line, "{KEY}") {
+			acts = true
 		}
-		if !acts {
-			t.Errorf("%s names %q and then never acts on it", name, noiseKeyPath)
-		}
+	}
+	if !named {
+		t.Errorf("%s never spells %q, so it acts on some other path", installer, noiseKeyPath)
+	}
+	if !acts {
+		t.Errorf("%s names %q and then never acts on it", installer, noiseKeyPath)
 	}
 }
 
@@ -462,19 +499,19 @@ func TestTheCommandNeedsAnAccountOrNoReading(t *testing.T) {
 }
 
 func TestUninstallClearsEveryPropertyThisTreeKeeps(t *testing.T) {
-	script, err := os.ReadFile("deploy/uninstall.py")
+	script, err := os.ReadFile(installer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const glob = "/data/property/persist.overdub.*"
 	if !strings.Contains(string(script), glob) {
-		t.Fatalf("deploy/uninstall.py does not enumerate %s, so it clears the names"+
+		t.Fatalf(installer+" does not enumerate %s, so it clears the names"+
 			" somebody remembered rather than the ones this dot has: three properties"+
 			" from measuring the name limit sat in flash for weeks that way", glob)
 	}
 	stem := strings.TrimSuffix(strings.TrimPrefix(glob, "/data/property/"), "*")
 	if stem != device.Prefix {
-		t.Errorf("deploy/uninstall.py clears %s and this daemon writes %s*, so every"+
+		t.Errorf(installer+" clears %s and this daemon writes %s*, so every"+
 			" property it keeps would survive an uninstall and a reinstall would start"+
 			" with settings nobody chose", glob, device.Prefix)
 	}
