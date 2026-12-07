@@ -130,8 +130,8 @@ The name:
   rename the device there, the entity ids can follow, while the daemon log
   keeps the `-name` it was given.
 
-The first install ends asking for a reboot: init reads `overdub.rc` only at
-boot. After that, the installer starts or restarts the daemon itself. It is
+The first install reboots the Dot once, because init reads `overdub.rc` only
+at boot. After that, the installer starts or restarts the daemon itself. It is
 supervised. If it dies, the grab is released and the action button goes back
 to Alexa.
 
@@ -663,8 +663,8 @@ adb shell 'iptables -L INPUT -n -v | grep 6053'  # packet counter
   install is in `/data`, so Alexa still sends her session to the daemon. Read
   the name from the boot script:
   `adb shell 'grep ^NAME= /data/local/bin/overdub.sh'`
-  Run the installer again with that name. It reports `Not running`; reboot to
-  start the daemon. The installer keeps the key, the pairing and the settings.
+  Run the installer again with that name. It reboots the Dot to start the
+  daemon, and keeps the key, the pairing and the settings.
   If `adb shell id` does not say `uid=0`, unlock the Dot with firebreak first.
 - **The mute button offers no intercept**: on every model. The press mutes the
   microphones in hardware, before the daemon sees it.

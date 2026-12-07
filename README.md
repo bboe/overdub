@@ -32,7 +32,7 @@ Read [Before you install](#before-you-install) first.
   Assistant puts it in front of every entity id.
 - The installer prints one line a step, the encryption key for Home
   Assistant, and the pairing token for Music Assistant.
-- A first install ends by asking for one reboot. init reads overdub's service
+- A first install reboots the Echo once, because init reads overdub's service
   only at boot.
 - An Echo on Fire OS 5.5.5.4 moves to Fire OS 6 over USB. The installer runs
   firebreak, keeps the Echo's setup and keys, and reboots it.

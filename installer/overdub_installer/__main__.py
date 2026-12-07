@@ -954,6 +954,7 @@ def report_name(*, done: str, name: str, pid: str) -> None:
 
 
 def restart(name: str) -> None:
+    wait_for_boot()
     old = overdub_pid()
     if old is None:
         fail("daemon", "adb went away before the restart check.")
@@ -968,10 +969,8 @@ def restart(name: str) -> None:
         elif old:
             report_name(done=f"running as -name {name}, pid {old}", name=name, pid=old)
         else:
-            warn(
-                "daemon",
-                f"Not running. init reads {INIT} only at boot, so reboot to start it.",
-            )
+            STATE.changed = True
+            reboot_to_start(name)
         return
     stamp = shell(f"cat {APPLIED} 2>/dev/null")[1].split("\n")
     if (
@@ -1425,6 +1424,18 @@ def wait_for(ready: Callable[[], bool], *, seconds: float) -> bool:
             return False
         time.sleep(0.5)
     return True
+
+
+def wait_for_boot() -> None:
+    if booted():
+        return
+    pending(detail="waiting for the Dot to finish booting", label="daemon")
+    if not wait_for(lambda: bounded(booted), seconds=MOVE_WAIT):
+        fail(
+            "daemon",
+            f"The Dot did not finish booting within {MOVE_WAIT} seconds. Nothing was"
+            " restarted or rebooted.",
+        )
 
 
 def warn(label: str, *lines: str) -> None:

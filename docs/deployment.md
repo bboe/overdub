@@ -24,12 +24,20 @@
   it off. The installer remounts `/` read-write to write the `.rc` file and
   remounts it read-only after. Fire OS 6 mounts system as root, so the remount
   is of `/`.
-- init reads its `.rc` files only at boot. So the first install ends asking for
-  a reboot. After that, the installer restarts the service: a SIGTERM to the
-  daemon, so its handler withdraws the mDNS records and keeps the Sendspin
-  delay, then `stop overdub`, a wait for `init.svc.overdub` to read
-  `stopped`, and `start overdub`. The new boot script is read when the service
-  starts, so a rename applies at once.
+- init reads its `.rc` files only at boot. A first install has no overdub
+  service, and neither does a Dot whose `/system` was replaced. When init has
+  none and no daemon runs, the installer reboots the Dot, as it does after a
+  move from Fire OS 5, and waits for the daemon.
+- A Dot that is still booting has no service yet either: init starts it on
+  `sys.boot_completed`. So the installer waits for that before it decides to
+  reboot.
+- A network serial needs no `adb connect`. In one run, adb reconnected by
+  itself 37 seconds after the reboot.
+- After that, the installer restarts the service: a SIGTERM to the daemon, so
+  its handler withdraws the mDNS records and keeps the Sendspin delay, then
+  `stop overdub`, a wait for `init.svc.overdub` to read `stopped`, and
+  `start overdub`. The new boot script is read when the service starts, so a
+  rename applies at once.
 - The wait matters. `stop` returns before init reaps the loop, and a `start`
   that arrives first finds the service still running and does nothing; the
   reap then leaves it stopped.
@@ -290,9 +298,9 @@ that runs as root, and no `su`.
   with: killing the daemon alone would respawn the old name.
 - A repair counts as a change, so that run does not end `Already installed`:
   a mode on `/data/local/bin`, the API key or the boot script.
-- A run that changed nothing but warned, such as a daemon not running or a
-  rename awaiting a reboot, ends `Nothing changed; see the warning above.`
-  instead, so the last line does not read as success.
+- A run that changed nothing but warned, such as a rename awaiting a reboot,
+  ends `Nothing changed; see the warning above.` instead, so the last line does
+  not read as success.
 
 ## Moving from Fire OS 5
 
