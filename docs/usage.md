@@ -657,6 +657,15 @@ adb shell 'iptables -L INPUT -n -v | grep 6053'  # packet counter
   `adb shell 'rm -f /data/local/bin/.overdub-noise-key'`
 - **Nothing starts; the log says `NAME is unset`**: the boot script was
   installed by hand. Run the installer again the way you first ran it.
+- **Nothing starts and Alexa cannot answer after firebreak installs new
+  firmware, or after a slot switch**: `getprop init.svc.overdub` reads empty.
+  The new `/system` has no `/system/etc/init/overdub.rc`. The rest of the
+  install is in `/data`, so Alexa still sends her session to the daemon. Read
+  the name from the boot script:
+  `adb shell 'grep ^NAME= /data/local/bin/overdub.sh'`
+  Run the installer again with that name. It reports `Not running`; reboot to
+  start the daemon. The installer keeps the key, the pairing and the settings.
+  If `adb shell id` does not say `uid=0`, unlock the Dot with firebreak first.
 - **The mute button offers no intercept**: on every model. The press mutes the
   microphones in hardware, before the daemon sees it.
 - **Every keycode looks wrong**: the build. `GOARCH=arm` is required.
