@@ -144,6 +144,11 @@ func (r *Relay) Serve(ln net.Listener) error {
 
 func (r *Relay) forward(w http.ResponseWriter, req *http.Request) {
 	id := r.reqN.Add(1)
+	if req.Method == http.MethodPost && req.URL.Path == eventsPath {
+		if boundary := boundaryOf(req.Header.Get("Content-Type")); boundary != "" {
+			req.Body = r.tap(id, boundary, req.Body)
+		}
+	}
 	var body io.Reader = req.Body
 	if r.intercepting.Load() && req.Method == http.MethodPost && req.URL.Path == eventsPath {
 		var answered bool
