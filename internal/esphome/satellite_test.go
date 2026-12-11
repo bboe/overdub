@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,29 @@ func TestATurnRunsFromStartToAnswer(t *testing.T) {
 	}
 	if _, err := s.StartTurn(context.Background()); err != nil {
 		t.Errorf("a closed turn still blocks the next one: %v", err)
+	}
+}
+
+func TestATurnAsksForTheAudioUnscaled(t *testing.T) {
+	s, c := satelliteServer(t)
+	if _, err := s.StartTurn(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	settings, ok := fieldOf(t, sent(t, c, msgVoiceRequest), 4)
+	if !ok {
+		t.Fatal("the turn sent no audio settings, so Home Assistant multiplies every sample by 0")
+	}
+	if v, ok := fieldOf(t, settings.data, 3); !ok {
+		t.Error("the audio settings carry no volume multiplier, so Home Assistant multiplies every sample by 0")
+	} else if v.wire != wireFixed32 {
+		t.Errorf("volume multiplier sent as wire type %d, not a float, so Home Assistant reads it as 0", v.wire)
+	} else if got := math.Float32frombits(uint32(v.num)); got != 1 {
+		t.Errorf("volume multiplier %v, want 1", got)
+	}
+	for _, field := range []int{1, 2} {
+		if v, ok := fieldOf(t, settings.data, field); ok && v.num != 0 {
+			t.Errorf("audio settings field %d is %d, want 0: Home Assistant would run noise suppression or auto gain on the audio", field, v.num)
+		}
 	}
 }
 

@@ -95,8 +95,11 @@ func (s *Server) StartTurn(ctx context.Context) (*Turn, error) {
 	}
 	t := &Turn{srv: s, conn: s.voiceConn, started: make(chan struct{}), ended: make(chan struct{}),
 		done: make(chan struct{})}
+	var settings pb
+	settings.float(3, 1) // volume_multiplier
 	var req pb
-	req.boolean(1, true) // start
+	req.boolean(1, true)   // start
+	req.sub(4, settings.b) // audio_settings
 	if err := s.send(t.conn, msgVoiceRequest, req.b); err != nil {
 		s.mu.Unlock()
 		return nil, err

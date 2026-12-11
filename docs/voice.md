@@ -307,6 +307,14 @@ holds. `intercept` starts its turns.
   little-endian PCM. `end` stops the run when the audio is done.
   `VoiceAssistantRequest` with `start` false aborts it, and a canceled turn
   sends that.
+- The request carries `audio_settings` with `volume_multiplier` 1. Home
+  Assistant 2026.12.0 and 2026.12.1 pass its 3 fields to the pipeline. A
+  request without them gives a multiplier of 0, and the pipeline multiplies
+  every sample by it. Speech to text then hears only silence, and the turn
+  ends on the relay's 7.3-second quiet limit with `stt-no-text-recognized`.
+  2026.11 ignores the field, and 2026.12.2 changes a multiplier of 0 to 1.
+  Noise suppression and auto gain stay 0, so Home Assistant does not change
+  the samples.
 - Audio goes in messages of at most 8,000 samples, half a second. The relay
   can hold more than that before a turn starts, when the `Recognize` metadata
   arrives late: 1.25 seconds once went as one 40,004-byte message, over the
