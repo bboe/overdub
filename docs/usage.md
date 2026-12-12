@@ -233,6 +233,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | sensor | `volume` | diagnostic | %, 0 while muted |
 | sensor | `cpu_temperature` | diagnostic | °C, the SoC's thermal zone |
 | sensor | `memory_available` | diagnostic | MiB an allocation could get |
+| sensor | `illuminance` | -- | lux, the light sensor (16) |
 | binary_sensor | `audio_jack` | diagnostic | on: a plug in the socket |
 | sensor | `output_device` | diagnostic | `speaker`, `jack`, `bluetooth` (5) |
 | sensor | `bluetooth_device` | diagnostic | the connected speaker (5) |
@@ -302,6 +303,11 @@ Each entity id is `<domain>.<name>_<suffix>`.
     wake word, and the Dot offers Home Assistant none to choose. `assistant`
     picks the pipeline `intercept` uses; `assistant_2` is unused, and can be
     disabled.
+16. Models do not read light the same way. In one garage, three Dots (2nd
+    Generation) read about 50 lux and an Echo (2nd Generation) beside them
+    read 8. Compare a reading with the same Echo's earlier readings, not with
+    another model's. A reading is sent when it moves at least 5 lux, and at
+    least 10%, from the last one sent, so dim noise such as 5 to 8 is not sent.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
@@ -310,7 +316,7 @@ Sendspin identity.
 
 | every | reads | when |
 |---|---|---|
-| 60 seconds | uptime, signal | always |
+| 60 seconds | uptime, signal, light | always |
 | 60 seconds | registration, Bluetooth device | subscribed |
 | 2.5 seconds | volume, jack, route, temperature, memory, mic | subscribed |
 | 500 ms | whether the speaker is playing | subscribed |

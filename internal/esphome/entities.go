@@ -146,12 +146,14 @@ func (s *Server) listEntities(conn *conn) error {
 		deviceClass string
 		stateClass  uint32
 		icon        string
+		category    uint32
 	}{
-		{"uptime", s.keyUptime, "Uptime", "s", "duration", stateClassTotalIncreasing, ""},
-		{"wifi_signal", s.keyWifi, "WiFi signal", "dBm", "signal_strength", stateClassMeasurement, ""},
-		{"volume", s.keyVolume, "Volume", "%", "", stateClassMeasurement, volumeIcon},
-		{"cpu_temperature", s.keyCPU, "CPU temperature", "°C", "temperature", stateClassMeasurement, ""},
-		{"memory_available", s.keyMemory, "Memory available", "MiB", "data_size", stateClassMeasurement, ""},
+		{"uptime", s.keyUptime, "Uptime", "s", "duration", stateClassTotalIncreasing, "", entityCategoryDiagnostic},
+		{"wifi_signal", s.keyWifi, "WiFi signal", "dBm", "signal_strength", stateClassMeasurement, "", entityCategoryDiagnostic},
+		{"volume", s.keyVolume, "Volume", "%", "", stateClassMeasurement, volumeIcon, entityCategoryDiagnostic},
+		{"cpu_temperature", s.keyCPU, "CPU temperature", "°C", "temperature", stateClassMeasurement, "", entityCategoryDiagnostic},
+		{"memory_available", s.keyMemory, "Memory available", "MiB", "data_size", stateClassMeasurement, "", entityCategoryDiagnostic},
+		{"illuminance", s.keyLux, "Illuminance", "lx", "illuminance", stateClassMeasurement, "", entityCategoryNone},
 	} {
 		var entity pb
 		entity.str(1, sensor.objectID)
@@ -164,7 +166,7 @@ func (s *Server) listEntities(conn *conn) error {
 		entity.str(9, sensor.deviceClass)
 		entity.u32(10, sensor.stateClass)
 		entity.boolean(12, false)
-		entity.u32(13, entityCategoryDiagnostic)
+		entity.u32(13, sensor.category)
 		if err := s.send(conn, msgListSensor, entity.b); err != nil {
 			return err
 		}

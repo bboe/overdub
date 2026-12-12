@@ -5,6 +5,7 @@ package device
 
 import (
 	"log"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -78,6 +79,51 @@ func findCPUZone() string {
 		return filepath.Join(thermalRoot, zone.Name(), "temp")
 	}
 	return ""
+}
+
+var luxPaths = []string{
+	"/sys/bus/i2c/devices/0-0029/iio:device0/calibrated_lux",
+	"/sys/bus/i2c/devices/0-0039/als_calibrated_lux",
+	"/sys/bus/i2c/devices/0-0039/iio:device0/calibrated_lux",
+}
+
+var (
+	luxMu   sync.Mutex
+	luxPath string
+)
+
+func Illuminance() (float32, bool) {
+	luxMu.Lock()
+	defer luxMu.Unlock()
+	if luxPath == "" {
+		luxPath = findLux()
+		if luxPath == "" {
+			return 0, false
+		}
+	}
+	raw, err := os.ReadFile(luxPath)
+	if err != nil {
+		luxPath = ""
+		return 0, false
+	}
+	return parseLux(string(raw))
+}
+
+func findLux() string {
+	for _, path := range luxPaths {
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+	}
+	return ""
+}
+
+func parseLux(raw string) (float32, bool) {
+	lux, err := strconv.ParseFloat(strings.TrimSpace(raw), 32)
+	if err != nil || math.IsNaN(lux) || math.IsInf(lux, 0) || lux < 0 {
+		return 0, false
+	}
+	return float32(lux), true
 }
 
 func AvailableMemory() (float32, bool) {

@@ -164,3 +164,38 @@ func TestAChangeInWhatPlaysWakesTheLivePoll(t *testing.T) {
 		t.Errorf("%d wakes queued, want 1: a change should wake the poll, and never block", len(s.liveWake))
 	}
 }
+
+func TestLightIsPublishedOnlyWhenItMovesFarEnough(t *testing.T) {
+	s := testServer(t, testPSK(t))
+	for _, step := range []struct {
+		lux  float32
+		ok   bool
+		want bool
+		why  string
+	}{
+		{0, true, true, "the first reading is always sent"},
+		{4, true, false, "4 lux is under the 5-lux floor"},
+		{5, true, true, "5 lux from 0 reaches the floor"},
+		{8, true, false, "3 lux is dim noise"},
+		{50, true, true, "the door opened"},
+		{54, true, false, "4 lux is under both the floor and 10% of 50"},
+		{56, true, true, "6 lux from 50 passes"},
+		{220, true, true, "a lamp came on"},
+		{240, true, false, "20 lux is under 10% of 220"},
+		{243, true, true, "23 lux from 220 passes 10%"},
+		{243, false, true, "a failed read is sent as missing"},
+		{243, true, true, "the reading after a failure is sent, though it equals the failed one"},
+		{225, true, false, "18 lux down is under 10% of 243"},
+		{215, true, true, "28 lux down passes 10%"},
+		{0, true, true, "the light went off"},
+	} {
+		s.lux = func() (float32, bool) { return step.lux, step.ok }
+		changed := s.publish("light", []reading{s.readLux()})
+		if sent := len(changed) > 0; sent != step.want {
+			t.Fatalf("%v lux (ok %v) sent %v, want %v: %s", step.lux, step.ok, sent, step.want, step.why)
+		}
+		if step.want && step.ok && changed[0].value != step.lux {
+			t.Fatalf("%v lux was sent as %v", step.lux, changed[0].value)
+		}
+	}
+}

@@ -338,7 +338,7 @@ func TestOnlyThePollersReadTheDeviceAndNeverUnderTheLock(t *testing.T) {
 			return v, true
 		}
 	}
-	s.uptime, s.wifi = watch(1), watch(-48)
+	s.uptime, s.wifi, s.lux = watch(1), watch(-48), watch(48)
 	s.volumes, s.cpu, s.memory = speakerReads(watch(40)), watch(41.3), watch(126.5)
 	s.jack = func() (bool, bool) {
 		occupied, _ := watch(1)()
@@ -555,6 +555,7 @@ func stubSensors(s *Server) map[uint32]float32 {
 	s.wifi = func() (float32, bool) { return -48, true }
 	s.cpu = func() (float32, bool) { return 41.3, true }
 	s.memory = func() (float32, bool) { return 126.5, true }
+	s.lux = func() (float32, bool) { return 48, true }
 	s.volumes = func() device.MusicVolume {
 		return device.MusicVolume{Max: 30, Percent: 40, Step: 12, OK: true}
 	}
@@ -567,14 +568,14 @@ func stubSensors(s *Server) map[uint32]float32 {
 	s.adbNames = func() ([]string, []string, bool) { return nil, nil, true }
 	return map[uint32]float32{
 		s.keyUptime: 1234, s.keyWifi: -48, s.keyVolume: 40,
-		s.keyCPU: 41.3, s.keyMemory: 126.5, s.keyJackOn: 1,
+		s.keyCPU: 41.3, s.keyMemory: 126.5, s.keyLux: 48, s.keyJackOn: 1,
 		s.keyPlaying: 0, s.keyMicMute: 0, s.keySpeaker: 0.4,
 		s.button("action_button").keyMode: 0, s.button("mute_button").keyMode: 0,
 		s.keyAlexa: 1, s.keyOutput: 0, s.keyBTDevice: 0, s.keyKeyList: 0,
 	}
 }
 
-const sensorCount = 15
+const sensorCount = 16
 
 func listening(s *Server) *conn {
 	c := &conn{out: make(chan frame, sendQueue), sock: fakeAddr{}, states: true}
@@ -651,7 +652,7 @@ func TestSubscribingGetsEverySensor(t *testing.T) {
 
 func TestAReadingThatFailedIsSentAsMissing(t *testing.T) {
 	for _, failing := range []string{"uptime", "wifi_signal", "volume", "bluetooth_device", "cpu_temperature", "memory_available",
-		"audio_jack", "playing"} {
+		"illuminance", "audio_jack", "playing"} {
 		t.Run(failing, func(t *testing.T) {
 			var out lockedBuffer
 			defer restoreLog(t, &out)()
@@ -689,6 +690,9 @@ func TestAReadingThatFailedIsSentAsMissing(t *testing.T) {
 			case "memory_available":
 				fail(&s.memory)
 				failedKey = s.keyMemory
+			case "illuminance":
+				fail(&s.lux)
+				failedKey = s.keyLux
 			}
 
 			pollAll(s)

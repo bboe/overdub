@@ -6,6 +6,12 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- An illuminance sensor reads the Echo's ambient light sensor, in lux, once a
+  minute. A reading is sent when it moves at least 5 lux and 10% from the last
+  one sent.
+
 ## [0.4.3] - 2026-12-12
 
 ### Fixed

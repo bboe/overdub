@@ -60,12 +60,14 @@ func TestEverySensorIsListedTheWayHomeAssistantReadsIt(t *testing.T) {
 		deviceClass string
 		stateClass  uint64
 		icon        string
+		category    uint64
 	}{
-		"uptime":           {s.keyUptime, "Uptime", "s", "duration", stateClassTotalIncreasing, ""},
-		"wifi_signal":      {s.keyWifi, "WiFi signal", "dBm", "signal_strength", stateClassMeasurement, ""},
-		"volume":           {s.keyVolume, "Volume", "%", "", stateClassMeasurement, volumeIcon},
-		"cpu_temperature":  {s.keyCPU, "CPU temperature", "°C", "temperature", stateClassMeasurement, ""},
-		"memory_available": {s.keyMemory, "Memory available", "MiB", "data_size", stateClassMeasurement, ""},
+		"uptime":           {s.keyUptime, "Uptime", "s", "duration", stateClassTotalIncreasing, "", entityCategoryDiagnostic},
+		"wifi_signal":      {s.keyWifi, "WiFi signal", "dBm", "signal_strength", stateClassMeasurement, "", entityCategoryDiagnostic},
+		"volume":           {s.keyVolume, "Volume", "%", "", stateClassMeasurement, volumeIcon, entityCategoryDiagnostic},
+		"cpu_temperature":  {s.keyCPU, "CPU temperature", "°C", "temperature", stateClassMeasurement, "", entityCategoryDiagnostic},
+		"memory_available": {s.keyMemory, "Memory available", "MiB", "data_size", stateClassMeasurement, "", entityCategoryDiagnostic},
+		"illuminance":      {s.keyLux, "Illuminance", "lx", "illuminance", stateClassMeasurement, "", entityCategoryNone},
 	}
 
 	seen := map[string]bool{}
@@ -123,8 +125,8 @@ func TestEverySensorIsListedTheWayHomeAssistantReadsIt(t *testing.T) {
 		if entity[12].num != 0 {
 			t.Errorf("%s is disabled_by_default; it would not appear until somebody enabled it", objectID)
 		}
-		if entity[13].num != entityCategoryDiagnostic {
-			t.Errorf("%s is not diagnostic; it would sit among the device's controls", objectID)
+		if entity[13].num != expect.category {
+			t.Errorf("%s has entity_category %d, want %d", objectID, entity[13].num, expect.category)
 		}
 		seen[objectID] = true
 	}

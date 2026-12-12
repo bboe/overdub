@@ -88,6 +88,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 |---|---|---|---|
 | uptime | `/proc/uptime` | 67 µs | minute |
 | signal | `/proc/net/wireless` | 1.8 ms | minute |
+| light | the light sensor's `calibrated_lux` | 1.0 to 6.9 ms | minute |
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
 | button modes | held in memory | -- | minute |
@@ -219,6 +220,57 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - A line without `kB` is no reading. The field is absent before Linux 3.14;
   there it is no reading, not a figure rebuilt from `MemFree` and `Cached`.
 - The kernel writes `kB` and means KiB, so the reading is divided by 1024.
+
+### Light
+
+- Each Echo has one light sensor with a driver, and Amazon's
+  `ledcontroller` and `ace_sensorsd` both hold its `calibrated_lux` open. The
+  daemon reads the same file. Each Echo wrote whole lux there. A fraction
+  would be read too, and Home Assistant shows it rounded to whole lux:
+
+| model | sensor | file under `/sys/bus/i2c/devices` | read |
+|---|---|---|---|
+| biscuit | TSL2584 | `0-0029/iio:device0/calibrated_lux` | 3.6 ms |
+| biscuit | TSL2540 | `0-0039/als_calibrated_lux` | not measured |
+| radar | TSL2540 | `0-0039/als_calibrated_lux` | 1.0 ms |
+| donut | TSL2572 | `0-0039/iio:device0/calibrated_lux` | 6.9 ms |
+
+- Each read is an I2C transaction.
+- Each biscuit's I2C bus lists both the TSL2584 and the TSL2540, and a
+  driver binds only the one the board carries. Of 4 biscuits on the same
+  build, 3 carried the TSL2584 and 1 the TSL2540. So the model does not fix
+  the path.
+- The bus also lists a TSL2584 on radar and an OPT3001 on donut. Neither has
+  a driver bound, so the board does not carry it.
+- The file is found by which of the 3 exists, then read by path. A path
+  that stops working is forgotten. An Echo with none of the 3 searches at
+  each read. `stat` finds it without reading anything
+  else under sysfs: reading the wrong file there can panic a biscuit, as
+  docs/hardware.md says.
+- In a garage, dark, then with its light on, then with its door open:
+
+| Echo | dark | light on | door open |
+|---|---|---|---|
+| biscuit | 0 | 0 to 8 | 47 to 53 |
+| radar | 0 | 0 | 8 |
+
+- Radar's raw counts rose with the light on while its lux stayed 0. It reads
+  about a sixth of a biscuit beside it, for a reason not known. So a reading
+  compares with the same Echo, not across models.
+- Dim light moves between neighboring steps every few seconds: 5 and 8, 0
+  and 2. The door opening took the readings from 0 to about 50 in 5 seconds.
+- So a reading is sent only when it is at least 5 lux, and at least 10%, away
+  from the last one sent. The floor holds back the noise in the dark; the
+  share holds back drift in daylight, where 5 lux is too small to see. A slow
+  drift is sent once it adds up, because the comparison is with what was
+  sent, not with the last read. A change that passes reaches Home Assistant
+  within the minute.
+- The first reading is always sent. So is the first after a failed read.
+- Amazon's `UdssCampD` filters the same reading every 15 seconds, and logs
+  each as `Reporting lux` or `Dropping lux`. Its threshold is 1 lux in the
+  dark and 10 at 212 lux, which passes the 0-to-2 noise.
+- A separate light sensor in the same garage reported every 2 hours. It read
+  1 lux through the test, and missed it.
 
 ### The jack
 

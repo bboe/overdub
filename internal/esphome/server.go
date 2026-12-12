@@ -156,6 +156,7 @@ type Server struct {
 	keyVolume   uint32
 	keyCPU      uint32
 	keyMemory   uint32
+	keyLux      uint32
 	keyJackOn   uint32
 	keyOutput   uint32
 	keyBTDevice uint32
@@ -233,6 +234,7 @@ type Server struct {
 	alexa       func() (bool, bool)
 	btDevice    func() (string, bool)
 	memory      func() (float32, bool)
+	lux         func() (float32, bool)
 
 	sendspinClientID string
 	sendspinToken    string
@@ -298,6 +300,7 @@ func NewServer(name, model, version, mac string, psk []byte) *Server {
 		keyVolume:    entityKey("volume"),
 		keyCPU:       entityKey("cpu_temperature"),
 		keyMemory:    entityKey("memory_available"),
+		keyLux:       entityKey("illuminance"),
 		keyOutput:    entityKey("output_device"),
 		keyBTDevice:  entityKey("bluetooth_device"),
 		keyJackOn:    entityKey("audio_jack"),
@@ -332,6 +335,7 @@ func NewServer(name, model, version, mac string, psk []byte) *Server {
 		adbKeys:       device.SetADBKeys,
 		adbNames:      device.ADBKeyNames,
 		memory:        device.AvailableMemory,
+		lux:           device.Illuminance,
 		handshakeWait: 10 * time.Second,
 		pingWait:      pingAfter,
 		wakeGap:       minLiveReadGap,

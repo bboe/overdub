@@ -19,6 +19,11 @@ const (
 	kindUpdate
 )
 
+const (
+	luxStep  float32 = 5
+	luxShare float32 = 0.1
+)
+
 type UpdateState struct {
 	Current     string
 	Latest      string
@@ -48,6 +53,7 @@ func (s *Server) readTicked() []reading {
 	out := []reading{
 		{key: s.keyUptime, value: up, ok: upOK},
 		{key: s.keyWifi, value: signal, ok: signalOK},
+		s.readLux(),
 	}
 	if s.anyStateSubscriber() {
 		registered, alexaOK := s.alexa()
@@ -68,6 +74,25 @@ func (s *Server) readTicked() []reading {
 		out = append(out, reading{key: s.keyVoice, text: s.voiceMode(), ok: true, kind: kindSelect})
 	}
 	return out
+}
+
+func (s *Server) readLux() reading {
+	lux, ok := s.lux()
+	r := reading{key: s.keyLux, value: lux, ok: ok}
+	if !ok {
+		return r
+	}
+	s.mu.Lock()
+	was := s.published[s.keyLux]
+	s.mu.Unlock()
+	moved := lux - was.value
+	if moved < 0 {
+		moved = -moved
+	}
+	if was.ok && moved < max(luxStep, luxShare*was.value) {
+		return was
+	}
+	return r
 }
 
 func (s *Server) UsePlaying(now func() string) {

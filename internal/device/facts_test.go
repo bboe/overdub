@@ -3,6 +3,7 @@ package device
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -331,5 +332,94 @@ func TestWaitForIPv4StopsAtItsDeadlineAndOnItsChannel(t *testing.T) {
 	if took := time.Since(start); took > 2*time.Second {
 		t.Errorf("waited %v with the stop channel already closed, so a teardown would"+
 			" sit behind the whole address wait", took)
+	}
+}
+
+func TestParseLux(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		raw  string
+		want float32
+		ok   bool
+	}{
+		{"a lit room", "195\n", 195, true},
+		{"no newline", "48", 48, true},
+		{"dark", "0\n", 0, true},
+		{"negative", "-1\n", 0, false},
+		{"a fraction", "192.044000\n", 192.044, true},
+		{"not a number at all", "NaN\n", 0, false},
+		{"infinite", "+Inf\n", 0, false},
+		{"not a number", "bright\n", 0, false},
+		{"empty", "", 0, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := parseLux(tt.raw)
+			if got != tt.want || ok != tt.ok {
+				t.Errorf("parseLux(%q) = %v, %v; want %v, %v", tt.raw, got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}
+
+func TestTheLightSensorPathsAreTheOnesAmazonReads(t *testing.T) {
+	want := []string{
+		"/sys/bus/i2c/devices/0-0029/iio:device0/calibrated_lux",
+		"/sys/bus/i2c/devices/0-0039/als_calibrated_lux",
+		"/sys/bus/i2c/devices/0-0039/iio:device0/calibrated_lux",
+	}
+	if !slices.Equal(luxPaths, want) {
+		t.Errorf("luxPaths = %q, want %q: a changed path leaves that model with no reading", luxPaths, want)
+	}
+}
+
+func TestIlluminanceReadsTheOneSensorThisModelHas(t *testing.T) {
+	root := t.TempDir()
+	paths := []string{
+		filepath.Join(root, "biscuit", "calibrated_lux"),
+		filepath.Join(root, "radar", "als_calibrated_lux"),
+		filepath.Join(root, "donut", "calibrated_lux"),
+	}
+	was := luxPaths
+	defer func() { luxPaths, luxPath = was, "" }()
+	luxPaths, luxPath = paths, ""
+
+	if got, ok := Illuminance(); ok {
+		t.Fatalf("Illuminance() reported %v with no sensor", got)
+	}
+
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(paths[1], "8")
+	if got, ok := Illuminance(); got != 8 || !ok {
+		t.Fatalf("Illuminance() = %v, %v; want 8, true from the one file there", got, ok)
+	}
+	write(paths[0], "50")
+	if got, _ := Illuminance(); got != 8 {
+		t.Errorf("read %v after an earlier path appeared, want 8: "+
+			"the file was not remembered, so every reading pays for the search", got)
+	}
+	if err := os.Remove(paths[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(paths[1]); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Illuminance(); ok {
+		t.Error("a sensor whose file is gone still reported a reading")
+	}
+	if luxPath != "" {
+		t.Error("the dead path was kept, so nothing will ever look for the sensor again")
+	}
+	write(paths[2], "195")
+	if got, ok := Illuminance(); got != 195 || !ok {
+		t.Errorf("after another file appeared, reading = %v, %v; want 195, true", got, ok)
 	}
 }
