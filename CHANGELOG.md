@@ -6,6 +6,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-12
+
 ### Fixed
 
 - `intercept` works again on Home Assistant 2026.12.0 and 2026.12.1. Those
@@ -173,7 +175,8 @@ The first release, for Fire OS 5.
 - Home Assistant shows which version is running ([#37]).
 - Precompiled binaries on each release ([#34]).
 
-[Unreleased]: https://github.com/bboe/overdub/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/bboe/overdub/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/bboe/overdub/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/bboe/overdub/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/bboe/overdub/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/bboe/overdub/compare/v0.3.0...v0.4.0

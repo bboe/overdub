@@ -6,9 +6,9 @@
   `Unreleased` in `CHANGELOG.md`, in the same commit. Put it under `Added`,
   `Changed`, `Removed` or `Fixed`. A change to docs, tests or CI alone adds no
   entry.
-- A release renames `Unreleased` to its version and date. At the bottom of the
-  file, it adds the release's compare link and starts the `Unreleased` link at
-  the new tag.
+- A release renames `Unreleased` to its version and date. The date is in UTC.
+  At the bottom of the file, the release adds its compare link and starts the
+  `Unreleased` link at the new tag.
 - An entry does not change after it ships. The one exception is a credit added
   later.
 - Put no Echo serial numbers or IP addresses in commits, issues or docs. Write
