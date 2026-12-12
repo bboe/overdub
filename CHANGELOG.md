@@ -6,6 +6,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
 - An illuminance sensor reads the Echo's ambient light sensor, in lux, once a
@@ -181,7 +183,8 @@ The first release, for Fire OS 5.
 - Home Assistant shows which version is running ([#37]).
 - Precompiled binaries on each release ([#34]).
 
-[Unreleased]: https://github.com/bboe/overdub/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/bboe/overdub/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/bboe/overdub/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/bboe/overdub/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/bboe/overdub/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/bboe/overdub/compare/v0.4.0...v0.4.1

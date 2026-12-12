@@ -9,6 +9,9 @@
 - A release renames `Unreleased` to its version and date. The date is in UTC.
   At the bottom of the file, the release adds its compare link and starts the
   `Unreleased` link at the new tag.
+- A release with an `Added` or `Removed` entry raises the minor version. Any
+  other release raises the patch version. Before 1.0.0, either can break
+  something, as Semantic Versioning allows.
 - An entry does not change after it ships. The one exception is a credit added
   later.
 - Put no Echo serial numbers or IP addresses in commits, issues or docs. Write
