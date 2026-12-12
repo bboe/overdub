@@ -11,7 +11,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `intercept` works again on Home Assistant 2026.12.0 and 2026.12.1. Those
   releases read a voice turn without audio settings as a volume multiplier of
   0, so speech to text heard only silence. A turn now sends a multiplier of 1
-  ([#164], fixes [#163]).
+  ([#164], fixes [#163]). Reported by [heimoko](https://github.com/heimoko)
+  and [DaSmarttus](https://github.com/DaSmarttus).
 
 ## [0.4.2] - 2026-12-07
 
@@ -20,9 +21,6 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The installer reboots the Echo to start the daemon when init has no overdub
   service, as after a first install, new firmware or a slot switch. It no
   longer asks you to reboot ([#162]).
-- The README is shorter and puts the install first ([#160]).
-- Troubleshooting says how to bring overdub back after new firmware or a slot
-  switch ([#161]).
 
 ## [0.4.1] - 2026-12-03
 
@@ -42,8 +40,13 @@ v0.3.0 is the last release for Fire OS 5.
 
 ### Added
 
+- Support for Fire OS 6 on the Echo Dot (2nd Generation) and the Echo (2nd
+  Generation) ([#142]). Tested by
+  [cirolaferrara](https://github.com/cirolaferrara) on an Echo Dot (2nd
+  Generation).
 - Support for the Echo Dot (3rd Generation). overdub finds the buttons by
-  their keys ([#125]).
+  their keys ([#125]). Requested by
+  [cirolaferrara](https://github.com/cirolaferrara) in [#112].
 - The installer moves an Echo on Fire OS 5 to Fire OS 6 through firebreak, and
   keeps its keys ([#136]).
 - Alexa's session goes through the daemon ([#135]). A voice mode select chooses
@@ -102,6 +105,7 @@ v0.3.0 is the last release for Fire OS 5.
 ### Added
 
 - The Sendspin stream ducks while Alexa holds audio focus ([#106]).
+  Contributed by [Alastair McFarlane](https://github.com/alitheg).
 - The daemon pairs with a Sendspin server over the pairing key, as
   aiosendspin 10 does ([#113]).
 - The daemon plays only for a paired Sendspin server ([#115]).
@@ -114,9 +118,8 @@ v0.3.0 is the last release for Fire OS 5.
   ([#78]). The install skips what is already installed and restarts the daemon
   only when it must ([#79]). The uninstall says when there is nothing to remove
   ([#80]).
-- The docs point to [firebreak](https://github.com/bboe/firebreak) for
-  rooting, and `deploy/dot_firmware.py` runs it ([#111]).
-- The usage material moved from the README to `docs/usage.md` ([#89]).
+- `deploy/dot_firmware.py` roots an Echo through
+  [firebreak](https://github.com/bboe/firebreak) ([#111]).
 
 ### Fixed
 
@@ -229,9 +232,9 @@ The first release, for Fire OS 5.
 [#78]: https://github.com/bboe/overdub/pull/78
 [#79]: https://github.com/bboe/overdub/pull/79
 [#80]: https://github.com/bboe/overdub/pull/80
-[#89]: https://github.com/bboe/overdub/pull/89
 [#106]: https://github.com/bboe/overdub/pull/106
 [#111]: https://github.com/bboe/overdub/pull/111
+[#112]: https://github.com/bboe/overdub/issues/112
 [#113]: https://github.com/bboe/overdub/pull/113
 [#114]: https://github.com/bboe/overdub/pull/114
 [#115]: https://github.com/bboe/overdub/pull/115
@@ -273,8 +276,6 @@ The first release, for Fire OS 5.
 [#156]: https://github.com/bboe/overdub/pull/156
 [#157]: https://github.com/bboe/overdub/pull/157
 [#159]: https://github.com/bboe/overdub/pull/159
-[#160]: https://github.com/bboe/overdub/pull/160
-[#161]: https://github.com/bboe/overdub/pull/161
 [#162]: https://github.com/bboe/overdub/pull/162
 [#163]: https://github.com/bboe/overdub/issues/163
 [#164]: https://github.com/bboe/overdub/pull/164
