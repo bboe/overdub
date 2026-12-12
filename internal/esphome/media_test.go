@@ -1395,8 +1395,8 @@ func TestAWakeBetweenTicksIsServedNotDropped(t *testing.T) {
 	go s.PollLive(100 * time.Millisecond)
 	first := <-reads
 	time.Sleep(150 * time.Millisecond)
-	s.NotePlayback(true)
 	woke := time.Now()
+	s.NotePlayback(true)
 	select {
 	case at := <-reads:
 		if at.Before(woke) {
