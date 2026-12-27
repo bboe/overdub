@@ -1,6 +1,7 @@
 package device
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -21,7 +22,7 @@ func fakeEndpoint(t *testing.T, now string) *string {
 	propWaitFor = 50 * time.Millisecond
 	puffinWaitFor, puffinPoll = 50*time.Millisecond, time.Millisecond
 	readEndpoint = func() (string, error) { return now, nil }
-	writeEndpoint = func(url string) error { now = url; return nil }
+	writeEndpoint = func(_ context.Context, url string) error { now = url; return nil }
 	return &now
 }
 
@@ -69,7 +70,7 @@ func TestAReadThatFailsWhileAlexaReconnectsIsRetried(t *testing.T) {
 
 func TestAWriteThatNeverLandsIsAnError(t *testing.T) {
 	fakeEndpoint(t, "https://avs-alexa-14-na.amazon.com")
-	writeEndpoint = func(string) error { return nil }
+	writeEndpoint = func(context.Context, string) error { return nil }
 	if err := PointSpeech("https://127.0.0.1:8443"); err == nil {
 		t.Error("lipc-set-prop exits 0 for a write that did not land, and that was taken" +
 			" for a redirect that worked")
@@ -78,7 +79,7 @@ func TestAWriteThatNeverLandsIsAnError(t *testing.T) {
 
 func TestPointSpeechLeavesAnEndpointAlreadyThere(t *testing.T) {
 	fakeEndpoint(t, "https://127.0.0.1:8443")
-	writeEndpoint = func(string) error {
+	writeEndpoint = func(context.Context, string) error {
 		t.Error("the endpoint was written although it already pointed there; each write drops" +
 			" Alexa's session")
 		return nil
@@ -159,7 +160,7 @@ func TestTheUpstreamWaitsForPuffinAppToAnswer(t *testing.T) {
 func TestLeaveSpeechLeavesAnEndpointThatIsNotOurs(t *testing.T) {
 	fakeEndpoint(t, "https://avs-alexa-4-na.amazon.com")
 	fakeSDKConfig(t, sdkConfig)
-	writeEndpoint = func(string) error {
+	writeEndpoint = func(context.Context, string) error {
 		t.Error("an endpoint that was never the relay's was written; each write drops Alexa's session")
 		return nil
 	}
@@ -248,5 +249,22 @@ func TestTrustRefusesWhenTheRootWillNotRemount(t *testing.T) {
 	}
 	if Trusted(path, []byte("x")) {
 		t.Error("something was written although / never became writable")
+	}
+}
+
+func TestAnEndpointLeftOnTheRelayIsMovedOffItFirst(t *testing.T) {
+	const stock = "https://avs-alexa-14-na.amazon.com"
+	old := sdkConfigPath
+	t.Cleanup(func() { sdkConfigPath = old })
+	sdkConfigPath = filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(sdkConfigPath, []byte(`{"acl":{"endpoint":"`+stock+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := fakeEndpoint(t, "https://127.0.0.1:8443")
+	if got, err := SpeechUpstream("https://127.0.0.1:8443"); err != nil || got != stock {
+		t.Fatalf("SpeechUpstream = %q, %v", got, err)
+	}
+	if *now != stock {
+		t.Errorf("the endpoint is still %q, so Alexa never verifies her gateway", *now)
 	}
 }

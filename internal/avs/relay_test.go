@@ -28,7 +28,7 @@ func proxied(t *testing.T, upstream http.Handler) (*http.Client, *Relay) {
 		t.Fatalf("minting an identity: %v", err)
 	}
 	r := New("127.0.0.1:0", Endpoint, cert, nil)
-	r.target = strings.TrimPrefix(amazon.URL, "https://")
+	r.SetTarget(strings.TrimPrefix(amazon.URL, "https://"))
 	r.tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	ln, err := r.Listen()
 	if err != nil {
@@ -172,7 +172,7 @@ func TestHeadersReachTheDeviceBeforeAnyBody(t *testing.T) {
 
 func TestAnUnreachableAmazonBreaksTheStream(t *testing.T) {
 	client, relay := proxied(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	relay.target = "127.0.0.1:1"
+	relay.SetTarget("127.0.0.1:1")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -213,7 +213,7 @@ func TestOneFailedAcceptDoesNotEndTheRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := New("127.0.0.1:0", Endpoint, cert, nil)
-	r.target = strings.TrimPrefix(amazon.URL, "https://")
+	r.SetTarget(strings.TrimPrefix(amazon.URL, "https://"))
 	r.tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 	ln, err := r.Listen()
 	if err != nil {
@@ -243,5 +243,26 @@ func TestOneFailedAcceptDoesNotEndTheRelay(t *testing.T) {
 	defer resp.Body.Close()
 	if got, _ := io.ReadAll(resp.Body); string(got) != "answered" {
 		t.Errorf("the device read %q, want %q", got, "answered")
+	}
+}
+
+func TestAMovedTargetTakesTheNextRequest(t *testing.T) {
+	client, r := proxied(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Write([]byte("na"))
+	}))
+	eu := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Write([]byte("eu"))
+	}))
+	eu.EnableHTTP2 = true
+	eu.StartTLS()
+	t.Cleanup(eu.Close)
+	r.SetTarget(strings.TrimPrefix(eu.URL, "https://"))
+	resp, err := client.Get("https://" + Endpoint + "/ping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if body, _ := io.ReadAll(resp.Body); string(body) != "eu" {
+		t.Errorf("after the move the request reached %q, not the new gateway", body)
 	}
 }

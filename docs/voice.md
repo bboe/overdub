@@ -48,11 +48,12 @@ Measured on biscuit, Fire OS 6 8349.
 ## Where the session goes
 
 - The relay passes the session on to wherever `AVSEndpoint` pointed when the
-  daemon started. If it already pointed at the relay, a daemon before this one
+  daemon started, until Amazon moves it. If it already pointed at the relay, a daemon before this one
   left it there, and the relay uses `acl.endpoint` from the SDK's config
   instead.
-- The write is skipped when the endpoint already points at the relay, because
-  each write drops Alexa's session.
+- The start always writes the relay, even if the endpoint already reads it. A
+  daemon that found the relay there has just written `acl.endpoint`, and that
+  write can land after the read.
 - At boot the daemon starts before PuffinApp answers LIPC. On donut PuffinApp
   started 5 seconds before the daemon, and `lipc-get-prop` still exited 3. The
   relay did not start, and Alexa stayed `PENDING` on an endpoint with nothing
@@ -67,6 +68,53 @@ Measured on biscuit, Fire OS 6 8349.
   at once, and the read-back can take 15 seconds.
 - The daemon counts the relay as running from just before the write. A SIGTERM
   that arrives during the write's read-back still points Alexa back.
+
+## When Amazon moves the session
+
+Measured on donut, Fire OS 6 8888, with a US account.
+
+- `acl.endpoint` is a North American endpoint on every build. An account from
+  another region has a different home gateway: a German one's is
+  `https://bob-dispatch-prod-eu.amazon.com`.
+- After every endpoint change PuffinApp sends `Alexa.ApiGateway.VerifyGateway`.
+  An endpoint that is not the account's home answers within 0.2 seconds with
+  `Alexa.ApiGateway.SetGateway`, naming the home gateway. Pointed at
+  `https://avs-alexa-eu.amazon.com`, the US Dot was sent to
+  `https://bob-dispatch-prod-na.amazon.com`.
+- PuffinApp then writes that gateway to `AVSEndpoint` itself, drops its
+  session with `reason=SERVER_ENDPOINT_CHANGED`, and dials Amazon directly. The
+  relay logs `req 1: relaying the response: context canceled`, and nothing
+  after it: every turn bypasses the relay, and no mode applies.
+- So the daemon reads `AVSEndpoint` every 30 seconds. A gateway other than the
+  relay becomes the relay's upstream, and the endpoint is pointed back at the
+  relay. PuffinApp verifies the gateway again through the relay, and Amazon
+  accepts it. A move bypasses the relay for at most 30 seconds.
+- Amazon can move the session before the first write is read back. The
+  read-back then never sees the relay, so a different gateway there counts as
+  a move, not as a failed start.
+- A stop cancels the write that points Alexa back. The installer sends SIGKILL
+  8 seconds after SIGTERM, and a stop that waited out a slow write would leave
+  Alexa on a relay that is gone.
+  A write of the relay can land late, canceled or not. So until a read shows the
+  relay, a stop writes the gateway even if the endpoint already reads it.
+- A stop leaves the endpoint alone when Amazon moved it and the daemon has not
+  followed yet.
+- PuffinApp verifies only after an endpoint change. After a SIGKILL of the
+  daemon it reconnected to the next one with no `VerifyGateway`, and that one
+  relayed to `acl.endpoint`. A power cut leaves the same state. So a daemon that
+  finds the relay in `AVSEndpoint` writes `acl.endpoint` first, and its own
+  write of the relay is then a change.
+- A clean stop gives Alexa the gateway the relay last followed, not the one it
+  started with. Otherwise every stop put a German account back on the North
+  American endpoint, every start was moved off the relay again, and a restart
+  never helped.
+- PuffinApp keeps the gateway in `miscDatabase.db`, table
+  `avsGatewayManager_verificationState`, as `gatewayURL` with `isVerified`.
+- A live capture:
+
+```
+adb logcat -v time | grep -E 'setAVSGateway|ApiGateway|SERVER_ENDPOINT_CHANGED'
+```
 
 ## What it changes
 
@@ -393,9 +441,3 @@ output: `PASS` on the last line.
 `testdata/turn.opus` is one captured turn, "Alexa, what time is it?" in Home
 Assistant's voice. The test checks its loudness every 100 ms against what
 macOS's libopus decodes from the same packets.
-
-## Open
-
-- Amazon can move a device to another endpoint with a directive. PuffinApp would
-  then write `AVSEndpoint` itself, and the session would bypass the relay until
-  the daemon restarts. Not seen yet.

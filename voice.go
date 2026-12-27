@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log"
 	"net"
@@ -161,7 +162,30 @@ func (v *voiceMode) serve(relay *avs.Relay) {
 	v.mu.Unlock()
 }
 
-var voiceUpstream string
+var (
+	voiceMu       sync.Mutex
+	voiceUpstream string
+	voiceMoved    string
+	voicePending  bool
+
+	voiceStop, stopFollowing = context.WithCancel(context.Background())
+
+	speechEndpoint = device.SpeechEndpoint
+	sendSpeech     = device.SendSpeech
+	pointSpeech    = device.PointSpeech
+	restoreHybrid  = device.RestoreHybrid
+)
+
+func upstreamTarget(upstream string) (string, bool) {
+	u, err := url.Parse(upstream)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		return "", false
+	}
+	if u.Port() == "" {
+		return net.JoinHostPort(u.Hostname(), "443"), true
+	}
+	return u.Host, true
+}
 
 func startVoiceRelay(mode *voiceMode) bool {
 	cert, caPEM, err := avs.Identity(voiceIdentityPath)
@@ -197,14 +221,10 @@ func startVoiceRelay(mode *voiceMode) bool {
 		log.Printf("voice: no endpoint to pass Alexa's session on to: %v", err)
 		return false
 	}
-	u, err := url.Parse(upstream)
-	if err != nil || u.Hostname() == "" {
+	target, ok := upstreamTarget(upstream)
+	if !ok {
 		log.Printf("voice: %q is not an endpoint to pass Alexa's session on to", upstream)
 		return false
-	}
-	target := u.Host
-	if u.Port() == "" {
-		target = net.JoinHostPort(u.Hostname(), "443")
 	}
 	relay := avs.New(voiceAddr, target, cert, device.Dialer(15*time.Second).DialContext)
 	mode.serve(relay)
@@ -225,9 +245,15 @@ func startVoiceRelay(mode *voiceMode) bool {
 			log.Printf("voice: the relay stopped: %v", err)
 		}
 	}()
+	voiceMu.Lock()
 	voiceUpstream = upstream
+	voicePending = true
 	voiced.Store(true)
-	if err := device.PointSpeech(voiceURL); err != nil {
+	voiceMu.Unlock()
+	if err := sendSpeech(voiceStop, voiceURL); err != nil {
+		log.Printf("voice: %v; trying again", err)
+	}
+	if err := device.PointSpeech(voiceURL); err != nil && !movedDuringStart(upstream) {
 		log.Printf("voice: Alexa was not pointed at the relay: %v", err)
 		voiced.Store(false)
 		stopVoiceRelay()
@@ -237,6 +263,7 @@ func startVoiceRelay(mode *voiceMode) bool {
 	}
 	log.Printf("voice: Alexa's session goes through %s to %s", voiceAddr, upstream)
 	go mode.relayUp()
+	go followGateway(relay)
 	return true
 }
 
@@ -249,13 +276,83 @@ func relayVoice(mode *voiceMode) {
 	}
 }
 
+func followGateway(relay *avs.Relay) {
+	t := time.NewTicker(firewallRe)
+	defer t.Stop()
+	for {
+		followMove(relay)
+		select {
+		case <-voiceStop.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func followMove(relay *avs.Relay) {
+	now, err := speechEndpoint()
+	if err != nil {
+		return
+	}
+	if now == voiceURL {
+		voiceMu.Lock()
+		voicePending = false
+		voiceMu.Unlock()
+		return
+	}
+	target, ok := upstreamTarget(now)
+	if !ok {
+		return
+	}
+	voiceMu.Lock()
+	defer voiceMu.Unlock()
+	if voiceStop.Err() != nil {
+		return
+	}
+	voiceUpstream = now
+	relay.SetTarget(target)
+	news := now != voiceMoved
+	voiceMoved = now
+	if news {
+		log.Printf("voice: Amazon moved Alexa to %s, so the relay passes her session on there", now)
+	}
+	voicePending = true
+	err = sendSpeech(voiceStop, voiceURL)
+	if err != nil && news {
+		log.Printf("voice: Alexa was not pointed back at the relay: %v", err)
+	}
+}
+
+func movedDuringStart(upstream string) bool {
+	now, err := speechEndpoint()
+	if err != nil || now == upstream {
+		return false
+	}
+	_, ok := upstreamTarget(now)
+	return ok
+}
+
 func stopVoiceRelay() {
-	if err := device.RestoreHybrid(); err != nil {
+	stopFollowing()
+	voiceMu.Lock()
+	upstream, pending := voiceUpstream, voicePending
+	voiceMu.Unlock()
+	if err := restoreHybrid(); err != nil {
 		log.Printf("voice: %v", err)
 	}
-	if err := device.PointSpeech(voiceUpstream); err != nil {
+	if pending {
+		if err := sendSpeech(context.Background(), upstream); err != nil {
+			log.Printf("voice: %v", err)
+		}
+	} else if now, err := speechEndpoint(); err == nil && now != voiceURL {
+		if _, ok := upstreamTarget(now); ok {
+			log.Printf("voice: Alexa's session already goes to %s directly", now)
+			return
+		}
+	}
+	if err := pointSpeech(upstream); err != nil {
 		log.Printf("voice: Alexa is still pointed at a relay that is gone: %v", err)
 		return
 	}
-	log.Printf("voice: Alexa's session goes to %s directly again", voiceUpstream)
+	log.Printf("voice: Alexa's session goes to %s directly again", upstream)
 }

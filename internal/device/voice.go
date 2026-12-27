@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,8 +34,8 @@ var (
 		out, err := lipcReadWithin("-s", puffinService, endpointProp, endpointLIPCTimeout)
 		return strings.TrimRight(out, "\r\n"), err
 	}
-	writeEndpoint = func(url string) error {
-		return lipcSetString(puffinService, endpointProp, url, endpointLIPCTimeout)
+	writeEndpoint = func(ctx context.Context, url string) error {
+		return lipcSetString(ctx, puffinService, endpointProp, url, endpointLIPCTimeout)
 	}
 	sdkComment = regexp.MustCompile(`(?m)^\s*//.*$`)
 )
@@ -50,6 +51,10 @@ func awaitEndpoint() (string, error) {
 	}
 }
 
+func SpeechEndpoint() (string, error) { return readEndpoint() }
+
+func SendSpeech(ctx context.Context, url string) error { return writeEndpoint(ctx, url) }
+
 func SpeechUpstream(ours string) (string, error) {
 	now, err := awaitEndpoint()
 	if err != nil {
@@ -58,7 +63,16 @@ func SpeechUpstream(ours string) (string, error) {
 	if now != ours && strings.HasPrefix(now, "https://") {
 		return now, nil
 	}
-	return StockSpeechEndpoint()
+	stock, err := StockSpeechEndpoint()
+	if err != nil {
+		return "", err
+	}
+	if now == ours {
+		if err := writeEndpoint(context.Background(), stock); err != nil {
+			log.Printf("voice: Alexa may not check her gateway again: %v", err)
+		}
+	}
+	return stock, nil
 }
 
 func LeaveSpeech(ours string) error {
@@ -99,7 +113,7 @@ func PointSpeech(url string) error {
 	if now, err := readEndpoint(); err == nil && now == url {
 		return nil
 	}
-	if err := writeEndpoint(url); err != nil {
+	if err := writeEndpoint(context.Background(), url); err != nil {
 		return err
 	}
 	var got string

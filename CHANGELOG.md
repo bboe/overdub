@@ -6,6 +6,14 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Voice modes work again for an account outside North America. Amazon moved
+  Alexa's session to the account's home gateway, and she then talked to Amazon
+  directly, around the daemon, until the next restart moved her back and the
+  cycle repeated. The daemon now follows the move ([#173], fixes [#172]).
+  Reported by [loki-sft](https://github.com/loki-sft).
+
 ## [0.5.0] - 2026-12-12
 
 ### Added
@@ -291,3 +299,5 @@ The first release, for Fire OS 5.
 [#162]: https://github.com/bboe/overdub/pull/162
 [#163]: https://github.com/bboe/overdub/issues/163
 [#164]: https://github.com/bboe/overdub/pull/164
+[#172]: https://github.com/bboe/overdub/issues/172
+[#173]: https://github.com/bboe/overdub/pull/173

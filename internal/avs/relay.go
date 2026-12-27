@@ -29,7 +29,7 @@ const (
 
 type Relay struct {
 	addr   string
-	target string
+	target atomic.Pointer[string]
 	cert   tls.Certificate
 
 	log untrustedlog.Log
@@ -55,14 +55,13 @@ func New(addr, target string, cert tls.Certificate, dial func(ctx context.Contex
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
 	}
-	return &Relay{
+	r := &Relay{
 		addr:        addr,
 		said:        make(chan string, saidQueue),
 		decoder:     openOpus,
 		turnLimit:   turnLimit,
 		quietLimit:  quietLimit,
 		listenLimit: listenLimit,
-		target:      target,
 		cert:        cert,
 		log:         untrustedlog.Log{Subject: "avs"},
 		tr: &http2.Transport{
@@ -82,7 +81,11 @@ func New(addr, target string, cert tls.Certificate, dial func(ctx context.Contex
 			},
 		},
 	}
+	r.SetTarget(target)
+	return r
 }
+
+func (r *Relay) SetTarget(target string) { r.target.Store(&target) }
 
 func (r *Relay) OnSpeech(heard func(text string)) {
 	r.onSpeech = heard
@@ -151,9 +154,10 @@ func (r *Relay) forward(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	host, _, _ := net.SplitHostPort(r.target)
+	target := *r.target.Load()
+	host, _, _ := net.SplitHostPort(target)
 	out, err := http.NewRequestWithContext(req.Context(), req.Method,
-		"https://"+r.target+req.URL.RequestURI(), body)
+		"https://"+target+req.URL.RequestURI(), body)
 	if err != nil {
 		r.log.Printf("req %d: %s", id, untrustedlog.Cut(err.Error()))
 		panic(http.ErrAbortHandler)

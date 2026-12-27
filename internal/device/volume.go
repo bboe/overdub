@@ -322,8 +322,8 @@ func lipcGetString(service, property string) (string, error) {
 	return strings.TrimRight(out, "\r\n"), nil
 }
 
-func lipcSetString(service, property, value string, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+func lipcSetString(ctx context.Context, service, property, value string, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, err := lipcCommand(ctx, []string{lipcSetPath, "-s", "-q", service, property, value})
 	return err
