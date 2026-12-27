@@ -15,3 +15,7 @@ These people reported, requested, tested or wrote parts of overdub.
 - [heimoko](https://github.com/heimoko) reported that `intercept` sent Home
   Assistant only silence
   ([#163](https://github.com/bboe/overdub/issues/163)).
+- [loki-sft](https://github.com/loki-sft) reported that Alexa bypassed the
+  relay on an account outside North America
+  ([#172](https://github.com/bboe/overdub/issues/172)), and tested a prerelease
+  of the fix ([#173](https://github.com/bboe/overdub/pull/173)).
