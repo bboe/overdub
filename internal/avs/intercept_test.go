@@ -266,8 +266,8 @@ func TestAnInterceptedTurnIsAnsweredWithoutAmazon(t *testing.T) {
 	}
 	turn.mu.Lock()
 	defer turn.mu.Unlock()
-	if len(turn.got) < 10*opus.FrameSamples || turn.got[0] != 2 {
-		t.Errorf("home assistant got %d samples starting at packet %d; the first 2 packets are the wake word",
+	if len(turn.got) < 10*opus.FrameSamples || turn.got[0] != 2*maxGain {
+		t.Errorf("home assistant got %d samples starting at %d; the first 2 packets are the wake word",
 			len(turn.got), turn.got[0])
 	}
 	if !turn.ended || !turn.closed {

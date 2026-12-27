@@ -230,6 +230,7 @@ func (r *Relay) answerTurn(w http.ResponseWriter, req *http.Request, id int64, u
 	log.Printf("avs: req %d: home assistant takes the turn", id)
 
 	skip := opus.NewSkip(u.ev.wakeWordEnd)
+	level := newLeveler()
 	var pending []int16
 	heard := 0
 	feed := func() {
@@ -244,7 +245,7 @@ func (r *Relay) answerTurn(w http.ResponseWriter, req *http.Request, id int64, u
 		}
 		u.audio = append(u.audio[:0], rest...)
 		if len(pending) >= sendSamples {
-			t.Send(pending)
+			t.Send(level.apply(pending))
 			pending = pending[:0]
 		}
 	}
@@ -285,7 +286,7 @@ listening:
 		return
 	}
 	if len(pending) > 0 {
-		t.Send(pending)
+		t.Send(level.apply(pending))
 	}
 	t.End()
 	go u.drain()

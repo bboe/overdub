@@ -6,6 +6,14 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `intercept` understands a quiet voice better. Alexa's audio reached Home
+  Assistant so quietly that speech to text could return nothing, and the Echo
+  played its error tone. The daemon now raises each command to a normal level
+  before it sends it ([#175], for [#171]). Reported by
+  [loki-sft](https://github.com/loki-sft).
+
 ## [0.5.1] - 2026-12-27
 
 ### Fixed
@@ -302,5 +310,7 @@ The first release, for Fire OS 5.
 [#162]: https://github.com/bboe/overdub/pull/162
 [#163]: https://github.com/bboe/overdub/issues/163
 [#164]: https://github.com/bboe/overdub/pull/164
+[#171]: https://github.com/bboe/overdub/issues/171
 [#172]: https://github.com/bboe/overdub/issues/172
 [#173]: https://github.com/bboe/overdub/pull/173
+[#175]: https://github.com/bboe/overdub/pull/175

@@ -251,6 +251,20 @@ satellite, and Amazon never sees it.
   mixer to play it on.
 - The audio goes to Home Assistant as 16 kHz PCM, 100 ms at a time, from the
   end of the wake word. A tap or a follow-up has no wake word, and goes whole.
+- The audio is raised before it goes. Alexa's upload is quiet: spoken commands
+  peaked at 213 to 1,254 of 32,767 on donut. Home Assistant Cloud returned no
+  text for 5 of 9 such commands, and the same 5 failed again when replayed
+  through its speech to text. Raised, all 9 were understood.
+- The gain starts at 64 and falls so that the loudest sample so far reaches
+  16,000. It never rises again in a turn, or a pause would raise the room's
+  noise. Each 100 ms slides to its new gain, and a sudden shout is held under
+  full scale.
+- A fixed gain of 64 also gave text for all 9, but it clipped the loudest one
+  until Home Assistant's speech detection never saw it start. Home Assistant's
+  own auto gain, at its maximum, recovered 1 of the 5.
+- The level of the wake word is not used. One speaker said it 5 times louder
+  than the command after it, and a gain set from it left that turn without
+  text. A tap has no wake word at all.
 - The capture ends when Home Assistant hears the end of speech, when the
   pipeline ends, or when the Dot ends the upload. The relay then answers the
   upload with `SetEndOfSpeechOffset`, counted from the start of the audio, and
@@ -362,7 +376,7 @@ holds. `intercept` starts its turns.
   ends on the relay's 7.3-second quiet limit with `stt-no-text-recognized`.
   2026.11 ignores the field, and 2026.12.2 changes a multiplier of 0 to 1.
   Noise suppression and auto gain stay 0, so Home Assistant does not change
-  the samples.
+  the samples: the relay has already raised them.
 - Audio goes in messages of at most 8,000 samples, half a second. The relay
   can hold more than that before a turn starts, when the `Recognize` metadata
   arrives late: 1.25 seconds once went as one 40,004-byte message, over the
