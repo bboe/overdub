@@ -18,6 +18,7 @@ These people reported, requested, tested or wrote parts of overdub.
 - [loki-sft](https://github.com/loki-sft) reported that Alexa bypassed the
   relay on an account outside North America
   ([#172](https://github.com/bboe/overdub/issues/172)), tested a prerelease of
-  the fix ([#173](https://github.com/bboe/overdub/pull/173)), and reported that
-  Home Assistant got the audio too quietly
-  ([#171](https://github.com/bboe/overdub/issues/171)).
+  the fix ([#173](https://github.com/bboe/overdub/pull/173)), reported that Home
+  Assistant got the audio too quietly
+  ([#171](https://github.com/bboe/overdub/issues/171)), and tested a prerelease
+  of that fix ([#175](https://github.com/bboe/overdub/pull/175)).
