@@ -119,8 +119,8 @@ every client into it. Alexa is one of those clients.
   mixer that never drains would otherwise log 2 lines every 2 seconds.
 - The writer stops when nothing plays, and the output reaches standby on its
   own. Writing silence would hold the amp awake for the life of the daemon.
-- `chime_android.go` and `audio_android.c` need `GOOS=android` and an NDK, so
-  no test covers them. The mixer and `Stream` are plain Go and fully tested.
+- `chime_android.go` and the C beside it need `GOOS=android` and an NDK, so no
+  test covers them. The mixer and `Stream` are plain Go and fully tested.
 
 ### What the queue does, measured on Fire OS 6
 
