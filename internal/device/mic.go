@@ -47,6 +47,11 @@ func MicMuted() (muted, ok bool) {
 	return false, false
 }
 
+func driverMuted() bool {
+	muted, ok := MicMuted()
+	return ok && muted
+}
+
 func buttondMuted() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), micReadTimeout)
 	defer cancel()
@@ -94,26 +99,32 @@ func SetMicMute(muted bool, nudge func() error) error {
 	if err := os.WriteFile(filepath.Join(dir, "enable"), []byte("1"), 0); err != nil {
 		return fmt.Errorf("latching the microphones off: %w", err)
 	}
+	if !HasLIPC() {
+		if !micAdopted(micNudgeWait, driverMuted) {
+			return errors.New("the privacy driver did not latch the microphones off")
+		}
+		return nil
+	}
 	var nudged error
 	if nudge != nil {
 		nudged = nudge()
 	}
-	if nudged == nil && micAdopted(micNudgeWait) {
+	if nudged == nil && micAdopted(micNudgeWait, buttondMuted) {
 		return nil
 	}
 	if err := setProp("ctl.restart", "acebuttond"); err != nil {
 		return fmt.Errorf("the microphones are off, and acebuttond was not told: %w", err)
 	}
-	if micAdopted(micAdoptWait) {
+	if micAdopted(micAdoptWait, buttondMuted) {
 		return nil
 	}
 	return fmt.Errorf("the microphones are off, and acebuttond did not say so within %v", micAdoptWait)
 }
 
-func micAdopted(wait time.Duration) bool {
+func micAdopted(wait time.Duration, adopted func() bool) bool {
 	deadline := time.Now().Add(wait)
 	for {
-		if buttondMuted() {
+		if adopted() {
 			return true
 		}
 		if time.Now().After(deadline) {

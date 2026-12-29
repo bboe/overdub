@@ -200,6 +200,8 @@ microphone and mutes it.
   with SIGKILL, and a new one that starts before D-Bus has let go of the old
   one's name exits with `initFailed: reason=lipcOpenFailed`, and init starts
   it again 5 seconds later. On donut that put 9 at 5.5 seconds.
+- cupcake has the same `gpio-privacy` driver and no `acebuttond`. The mute is
+  done when the driver's `state` reads 1.
 - The restart is the fallback, not the way, because it loses the tone. Killed
   as Alexa starts the mic-off tone, `acebuttond` takes its power registration
   with it; the tone's player logged `createRawPowerResourceFailed`, and the

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -37,6 +38,11 @@ var (
 		return cmd.Output()
 	}
 )
+
+func HasLIPC() bool {
+	_, err := os.Stat(lipcGetPath)
+	return err == nil
+}
 
 type MusicVolume struct {
 	Max     int

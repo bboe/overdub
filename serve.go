@@ -622,18 +622,23 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	}
 	server.UseMicMute(micSetter(i))
 
-	go device.FollowVolume()
-	server.UseVolumeSetter(device.SetMusicVolume)
-	server.UseMute(setSpeakerMute)
-	useMuteLevel(server.SpeakerLevel)
-	go func() {
-		device.AwaitVolume(volumeWait)
-		holdKeysIfMuted()
-	}()
-
+	lipc := device.HasLIPC()
 	voice := keptVoiceMode()
-	voice.note = server.NoteReply
-	server.UseVoice(voiceModes, voice.Mode, voice.Set, voice.Reply)
+	if lipc {
+		go device.FollowVolume()
+		server.UseVolumeSetter(device.SetMusicVolume)
+		server.UseMute(setSpeakerMute)
+		useMuteLevel(server.SpeakerLevel)
+		go func() {
+			device.AwaitVolume(volumeWait)
+			holdKeysIfMuted()
+		}()
+
+		voice.note = server.NoteReply
+		server.UseVoice(voiceModes, voice.Mode, voice.Set, voice.Reply)
+	} else {
+		log.Printf("this %s has no LIPC, so volume, voice modes and alexa commands are not offered", deviceModel)
+	}
 
 	if clips != nil {
 		server.UsePlay(clips.Play, clips.Stop)
@@ -656,9 +661,11 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		server.UsePlaying(sounding.current)
 	}
 
-	if commandReady(device.AlexaRegistered()) {
+	switch {
+	case !lipc:
+	case commandReady(device.AlexaRegistered()):
 		server.UseCommand(alexa.NewClient().Send)
-	} else {
+	default:
 		log.Printf("alexa: this dot holds no amazon account, so a command would have no "+
 			"credential to run with and the api offers no command box; asking again every %v",
 			commandRetry)
@@ -741,7 +748,9 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		go sweepSendspinRule()
 	}
 
-	go relayVoice(voice)
+	if lipc {
+		go relayVoice(voice)
+	}
 
 	if err := device.AllowTCP(apiPort); err != nil {
 		log.Printf("firewall: %v", err)

@@ -19,7 +19,7 @@ func TestTheBoardIsTheDeviceNameBeforeItsSuffix(t *testing.T) {
 }
 
 func TestEveryModelNameCarriesNoDot(t *testing.T) {
-	for _, board := range []string{"biscuit", "donut", "radar", "unknown", ""} {
+	for _, board := range []string{"biscuit", "cupcake", "donut", "radar", "unknown", ""} {
 		if name := ModelName(board); strings.Contains(name, ".") {
 			t.Errorf("%q names %q; Home Assistant splits project_name on the dot and takes"+
 				" [1] as the model, so a dot truncates it on the device page", board, name)
@@ -27,6 +27,7 @@ func TestEveryModelNameCarriesNoDot(t *testing.T) {
 	}
 	for board, want := range map[string]string{
 		"biscuit": "Echo Dot (2nd Generation)",
+		"cupcake": "Echo Input",
 		"donut":   "Echo Dot (3rd Generation)",
 		"radar":   "Echo (2nd Generation)",
 	} {

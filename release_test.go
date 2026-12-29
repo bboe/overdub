@@ -94,7 +94,7 @@ func TestTheManifestLetsThisBuildsDotsInstallIt(t *testing.T) {
 	if err := dec.Decode(&m); err != nil {
 		t.Fatalf("deploy/release.json: %v", err)
 	}
-	for _, board := range []string{"biscuit", "donut", "radar"} {
+	for _, board := range []string{"biscuit", "cupcake", "donut", "radar"} {
 		if why := m.Refuses(board, cmp.Or(m.From, "v0.0.0")); why != "" {
 			t.Errorf("a %s on this build would refuse its own release: %s", board, why)
 		}

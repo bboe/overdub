@@ -34,6 +34,7 @@ ADB_KEYS = BIN_DIR + "/adb_keys"
 APPLIED = BIN_DIR + "/.overdub-applied"
 BOARDS = {
     "biscuit": "Echo Dot (2nd Generation)",
+    "cupcake": "Echo Input",
     "donut": "Echo Dot (3rd Generation)",
     "radar": "Echo (2nd Generation)",
 }
@@ -1191,7 +1192,8 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         shell(f"kill {pid}")
         time.sleep(8)
     shell("stop overdub")
-    release_voice()
+    if probe("-e /system/bin/lipc-get-prop") != "no":
+        release_voice()
 
     shell(f"rm -f {LOG}\nrmdir /data/local/bin 2>/dev/null\ntrue")
     if STATE.changed:

@@ -117,6 +117,16 @@
   `initFailed: reason=lipcOpenFailed`; init starts it again 5 seconds later.
   The 30-second read-back covers that.
 
+### The readers on cupcake
+
+- cupcake's Fire OS 6 is full Android, so `system_server`'s `EventHub` reads
+  the keys, and it follows nodes that come and go. After a daemon restart it
+  held the new clone and no destroyed node, so the daemon restarts nothing.
+- 138 injected into `event2` gave no event on the clone in `intercept`. In
+  `monitor` and `pass through` it did, and `HlC_RegularUberButtonHandler`
+  logged `On uber button press` with `STATE_DOWN`, `STATE_UP` and
+  `STATE_SHORT`. Fire OS 5's `KeyEventObserver` lines do not appear.
+
 ### What is fatal, and why
 
 - A failed grab. The real node still delivers to the key readers, so every key

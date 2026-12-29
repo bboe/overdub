@@ -233,6 +233,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | biscuit | TSL2584 | `0-0029/iio:device0/calibrated_lux` | 3.6 ms |
 | biscuit | TSL2540 | `0-0039/als_calibrated_lux` | not measured |
 | radar | TSL2540 | `0-0039/als_calibrated_lux` | 1.0 ms |
+| cupcake | TSL2572 | `0-0039/iio:device0/calibrated_lux` | not measured |
 | donut | TSL2572 | `0-0039/iio:device0/calibrated_lux` | 6.9 ms |
 
 - Each read is an I2C transaction.

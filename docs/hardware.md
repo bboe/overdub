@@ -19,6 +19,24 @@ donut, the Echo Dot (3rd Generation), `ro.product.model` `AEODN`:
 | `/dev/input/event1` | `gpio-privacy` | 113 = mute |
 | `/dev/input/event3` | `gpio-keys` | **138 = action**, 115 volume up, 114 volume down |
 
+cupcake, the Echo Input, `ro.product.model` `AEOCK`:
+
+| Node | Name | Keycodes |
+|---|---|---|
+| `/dev/input/event1` | `gpio-privacy` | 113 = mute |
+| `/dev/input/event2` | `gpio-keys` | **138 = action** |
+
+- cupcake has no volume keys and no speaker of its own: sound leaves by the
+  3.5 mm jack or Bluetooth.
+- cupcake's Fire OS 6 is not the others'. It is Android 7.1.2 with zygote,
+  AudioFlinger and OpenSL ES, and Alexa is `SpeechInteractionManager`, an APK.
+  It has no LIPC, PuffinApp, `acebuttond` or `libmixerAPI.so`. So the version
+  name does not say which stack an Echo runs. The daemon asks whether
+  `/system/bin/lipc-get-prop` exists.
+- Without LIPC the daemon does not offer the volume and mute commands, the
+  voice modes or the Alexa command, and it does not start the relay. The chime
+  does not open, and `volume`, `output_device`, `playing`, `bluetooth_device`
+  and `alexa_registered` read unknown.
 - The numbers differ and so does the grouping, so no node is named in the
   binary. The daemon finds each by the keycode it declares, reading
   `EVIOCGBIT`, and skips a node whose `/sys/class/input` link runs through

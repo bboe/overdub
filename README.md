@@ -59,6 +59,8 @@ All run Fire OS 6 8349 with firebreak's root adb:
   underside. Everything here was measured on it first.
 - Echo (2nd Generation), codename radar.
 - Echo Dot (3rd Generation), codename donut.
+- Echo Input, codename cupcake, in part: the buttons, the sensors and the
+  microphone mute work. Sound, volume, voice modes and Alexa commands do not.
 
 Releases before v0.4.0 ran on Fire OS 5 with Magisk.
 

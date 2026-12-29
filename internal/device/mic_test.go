@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -81,9 +82,9 @@ func TestAcebuttondIsAskedOverLIPC(t *testing.T) {
 
 func fakePrivacy(t *testing.T) (enable string, restarts *[]string) {
 	t.Helper()
-	wasDirs, wasSet, wasCmd, wasWait, wasNudge := privacyDirs, setProp, lipcCommand, micAdoptWait, micNudgeWait
+	wasDirs, wasSet, wasCmd, wasGet, wasWait, wasNudge := privacyDirs, setProp, lipcCommand, lipcGetPath, micAdoptWait, micNudgeWait
 	t.Cleanup(func() {
-		privacyDirs, setProp, lipcCommand, micAdoptWait, micNudgeWait = wasDirs, wasSet, wasCmd, wasWait, wasNudge
+		privacyDirs, setProp, lipcCommand, lipcGetPath, micAdoptWait, micNudgeWait = wasDirs, wasSet, wasCmd, wasGet, wasWait, wasNudge
 	})
 	dir := t.TempDir()
 	privacyDirs = []string{dir + "/missing", dir}
@@ -91,6 +92,7 @@ func fakePrivacy(t *testing.T) (enable string, restarts *[]string) {
 	if err := os.WriteFile(enable, []byte("0"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	lipcGetPath = enable
 	var log []string
 	restarts = &log
 	state := "8\n"
@@ -166,5 +168,50 @@ func TestAFailedKeyFallsBackToARestart(t *testing.T) {
 	if !slices.Equal(*restarts, []string{"ctl.restart=acebuttond"}) {
 		t.Errorf("restarted %v after the key failed, want acebuttond: the driver is latched"+
 			" either way, and without it the ring stays dark", *restarts)
+	}
+}
+
+func TestWithoutLIPCAMuteIsTheDriversLatchAlone(t *testing.T) {
+	enable, restarts := fakePrivacy(t)
+	lipcGetPath = enable + "-missing"
+	lipcCommand = func(context.Context, []string) ([]byte, error) {
+		t.Error("asked acebuttond on an Echo without LIPC")
+		return nil, nil
+	}
+	state := filepath.Join(filepath.Dir(enable), "state")
+	for _, tt := range []struct {
+		state string
+		done  bool
+	}{{"0", false}, {"1", true}} {
+		if err := os.WriteFile(state, []byte(tt.state), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := SetMicMute(true, nil); (err == nil) != tt.done {
+			t.Errorf("the driver read %s and the mute gave %v", tt.state, err)
+		}
+	}
+	if b, _ := os.ReadFile(enable); string(b) != "1" || len(*restarts) != 0 {
+		t.Errorf("enable holds %q and restarted %v; want 1 and nothing: there is no acebuttond", b, *restarts)
+	}
+}
+
+func TestWithoutLIPCAMuteWaitsForTheDriver(t *testing.T) {
+	enable, _ := fakePrivacy(t)
+	lipcGetPath = enable + "-missing"
+	micNudgeWait = 5 * time.Second
+	state := filepath.Join(filepath.Dir(enable), "state")
+	if err := os.WriteFile(state, []byte("0"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	latched := make(chan error, 1)
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		latched <- os.WriteFile(state, []byte("1"), 0o644)
+	}()
+	if err := SetMicMute(true, nil); err != nil {
+		t.Errorf("a driver that latched after 50 ms was not waited for: %v", err)
+	}
+	if err := <-latched; err != nil {
+		t.Fatal(err)
 	}
 }

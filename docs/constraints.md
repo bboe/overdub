@@ -4,10 +4,11 @@
 
 - overdub runs on unlocked Fire OS 6. It has no `app_process`, AudioFlinger or
   OpenSL ES, and sound goes through Amazon's mixer. A Fire OS 5 Dot needs a
-  release from before the move.
+  release from before the move. cupcake is the exception: its Fire OS 6 is
+  full Android, and docs/hardware.md has what that costs.
 - `GOARCH=arm` is required. Every model runs a 32-bit ARM userspace,
-  `armeabi-v7a`: biscuit and radar on an `armv7l` kernel, donut on an arm64
-  one (`armv8l`).
+  `armeabi-v7a`: biscuit and radar on an `armv7l` kernel, cupcake and
+  donut on an arm64 one (`armv8l`).
 - `struct input_event` is 16 bytes there and 24 bytes in a 64-bit userspace. A
   wrong-arch build would desynchronize every evdev read, not fail.
 - `internal/evdev` asserts an 8-byte `syscall.Timeval` at compile time, so a
