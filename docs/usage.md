@@ -12,6 +12,7 @@ Each step prints one line, and ✅ means it was read back off the Dot:
 ```
 Installing overdub as kitchen on <serial>.
 
+✅ model          Echo Dot (2nd Generation)
 ✅ build          prebuilt build/overdub, md5 63f1e442a0522439eea42570d30db241
 ✅ root           adb runs as root
 ✅ API key        kept the one already on the device

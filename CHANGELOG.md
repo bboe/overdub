@@ -6,6 +6,11 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The installer stops before it changes anything on a device that is not a
+  supported Echo.
+
 ## [0.5.2] - 2026-12-28
 
 ### Fixed

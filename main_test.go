@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -143,6 +145,30 @@ func installerFunction(t *testing.T, name string) string {
 	}
 	body, _, _ = strings.Cut(body, "\ndef ")
 	return body
+}
+
+func TestTheInstallerTakesTheModelsTheDaemonNames(t *testing.T) {
+	entry := regexp.MustCompile(`(?m)^\s+"(\w+)":\s+"(Echo[^"]*)",$`)
+	named := func(path string) map[string]string {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]string{}
+		for _, m := range entry.FindAllStringSubmatch(string(body), -1) {
+			found[m[1]] = m[2]
+		}
+		return found
+	}
+	daemon, boards := named("internal/device/model.go"), named(installer)
+	if len(daemon) == 0 || !maps.Equal(daemon, boards) {
+		t.Errorf("%s takes %v and the daemon names %v", installer, boards, daemon)
+	}
+	body := installerFunction(t, "install")
+	check, build := strings.Index(body, "check_model()"), strings.Index(body, "build()")
+	if check < 0 || check > build {
+		t.Error("install() does not check the model before it builds and writes")
+	}
 }
 
 func TestInstallWritesWhatTheDaemonReads(t *testing.T) {

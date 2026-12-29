@@ -332,6 +332,10 @@ before it writes.
 - A move keeps the Sendspin key and its pairings, so after one the installer
   does not print the pairing token when a pairing is already there. The next
   install prints it. A Dot that was never paired gets the token as usual.
+- The installer takes only the models the daemon names, by `ro.product.device`
+  up to its `_`, and checks that first, before a build or a move. Nothing else
+  has been measured, and an install writes to `/system`. `--uninstall` does not
+  check, so what an older installer put on another model can still be removed.
 - The refusals that a move can meet, a network serial, no uv and no terminal,
   are checked before the build, so a refused run costs no build.
 - Fire OS 5 leaves Magisk behind in `/data`: `/data/adb/magisk`, `magisk.db`,

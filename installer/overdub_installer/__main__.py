@@ -32,6 +32,12 @@ BINARY = "/data/local/bin/overdub"
 BIN_DIR = "/data/local/bin"
 ADB_KEYS = BIN_DIR + "/adb_keys"
 APPLIED = BIN_DIR + "/.overdub-applied"
+BOARDS = {
+    "biscuit": "Echo Dot (2nd Generation)",
+    "donut": "Echo Dot (3rd Generation)",
+    "radar": "Echo (2nd Generation)",
+}
+BOARD_SHAPE = re.compile(r"^([A-Za-z0-9-]+)(?:_\w+)?$", re.MULTILINE)
 BOOT = "/data/local/bin/overdub.sh"
 BOOT_ID = re.compile(r"^[0-9a-f-]{36}$", re.MULTILINE)
 CLEANUP_WAIT = 30
@@ -292,6 +298,19 @@ def check_key_mode() -> str | None:
     return None
 
 
+def check_model() -> None:
+    found = BOARD_SHAPE.search(shell_ok("getprop ro.product.device"))
+    board = found[1] if found else ""
+    if board not in BOARDS:
+        fail(
+            "model",
+            f"overdub does not support this device, {board or 'which names no model'}."
+            " Nothing was changed. It runs on:",
+            *(f"  {name}, {known}" for known, name in BOARDS.items()),
+        )
+    ok("model", BOARDS[board])
+
+
 def check_name(name: str | None) -> None:
     if name is None:
         usage("give the device name to install as, or --uninstall")
@@ -370,6 +389,7 @@ def install(name: str) -> None:
     serial = serial_number("install on")
     print(f"Installing overdub as {name} on {serial}.")
     print()
+    check_model()
     version = fire_os()
     uvx = can_move(serial) if version.startswith("Fire OS 5") else ""
     build()
