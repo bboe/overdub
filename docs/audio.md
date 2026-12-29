@@ -382,6 +382,10 @@ one at a time, as there is one player.
   `@/data/misc/bluedroid/.a2dp_data` socket (state `03`) means audio goes to a
   speaker. The A2DP output never enters standby while a speaker is connected,
   so the socket stays up between sounds.
+- On cupcake it does enter standby once `audioserver` has restarted, and the
+  socket then goes between sounds. Sendspin declared the jack's lead, and the
+  next stream lost its first 748 ms. So there, the rate and the lead Sendspin
+  declares follow the route in `dumpsys audio` as well as the socket.
 - The socket table is about 170 lines. A read costs about 1 ms, 3 times the PCM
   status.
 - The socket is checked before the PCM. A sound mirrored to the speaker can

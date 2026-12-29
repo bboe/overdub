@@ -1462,3 +1462,40 @@ func TestASecondWakeInsideTheGapIsServedAfterIt(t *testing.T) {
 		t.Error("the second wake was never served")
 	}
 }
+
+func TestAnEchoWithNoSpeakerNeverNamesOne(t *testing.T) {
+	s := testServer(t, testPSK(t))
+	s.OmitSpeaker()
+	for _, tt := range []struct {
+		btOn, occupied bool
+		want           string
+		known          bool
+	}{
+		{false, false, "", false},
+		{false, true, "jack", true},
+		{true, false, "bluetooth", true},
+	} {
+		if got, known := s.route(tt.btOn, true, tt.occupied, true); got != tt.want || known != tt.known {
+			t.Errorf("bluetooth %v, jack %v: %q, %v; want %q, %v",
+				tt.btOn, tt.occupied, got, known, tt.want, tt.known)
+		}
+	}
+}
+
+func TestAnEchoWithNoSpeakerStillWakesTheNameRead(t *testing.T) {
+	s := testServer(t, testPSK(t))
+	s.OmitSpeaker()
+	s.jack = func() (bool, bool) { return false, true }
+	on := true
+	s.btRoute = func() (bool, bool) { return on, true }
+	s.readLive()
+	for _, on = range []bool{false, true} {
+		for len(s.sensorWake) > 0 {
+			<-s.sensorWake
+		}
+		s.readLive()
+		if len(s.sensorWake) != 1 {
+			t.Errorf("bluetooth went to %v and the name was not read again", on)
+		}
+	}
+}

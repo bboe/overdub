@@ -98,6 +98,22 @@ const (
 	routeBluetooth = "bluetooth"
 )
 
+func (s *Server) OmitSpeaker() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.speakerless = true
+}
+
+func (s *Server) route(btOn, btKnown, occupied, jackKnown bool) (string, bool) {
+	route, known := activeRoute(btOn, btKnown, occupied, jackKnown)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if route == routeSpeaker && s.speakerless {
+		return "", false
+	}
+	return route, known
+}
+
 func activeRoute(btOn, btKnown, occupied, jackKnown bool) (string, bool) {
 	if !btKnown {
 		return "", false

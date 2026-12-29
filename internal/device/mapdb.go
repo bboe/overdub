@@ -42,6 +42,9 @@ func AlexaToken() (string, error) {
 }
 
 func AlexaRegistered() (registered, ok bool) {
+	if IsAndroid() {
+		return androidRegistered()
+	}
 	_, found, err := mapValue(mapTokenKey)
 	if err != nil {
 		return false, false

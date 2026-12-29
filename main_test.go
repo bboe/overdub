@@ -19,6 +19,7 @@ import (
 
 	"time"
 
+	"github.com/bboe/overdub/internal/audio"
 	"github.com/bboe/overdub/internal/avs"
 	"github.com/bboe/overdub/internal/button"
 	"github.com/bboe/overdub/internal/device"
@@ -964,6 +965,42 @@ func TestTheClientAdmitsOnlyPairedServersToPlayback(t *testing.T) {
 	if client.Config.UnpairedAccess {
 		t.Fatal("the client offers unpaired access, so any peer on the LAN can take the" +
 			" player over the published Sentinel PSK")
+	}
+}
+
+func TestAnIdleBluetoothSpeakerKeepsItsRateOnAndroid(t *testing.T) {
+	for _, tt := range []struct {
+		android, routed bool
+		rate, want      int
+	}{
+		{true, true, audio.ChimeRate, audio.BluetoothRate},
+		{true, true, audio.BluetoothRate, audio.BluetoothRate},
+		{true, false, audio.ChimeRate, audio.ChimeRate},
+		{true, false, audio.BluetoothRate, audio.BluetoothRate},
+		{false, true, audio.ChimeRate, audio.ChimeRate},
+	} {
+		if got := outputRate(tt.android, tt.routed, tt.rate); got != tt.want {
+			t.Errorf("android %t, routed to bluetooth %t, socket says %d Hz: got %d, want %d",
+				tt.android, tt.routed, tt.rate, got, tt.want)
+		}
+	}
+}
+
+type noPlayer struct{ sendspin.Player }
+
+func TestTheClientAsksForTheRateOfTheRoute(t *testing.T) {
+	wasAndroid, wasRouted := onAndroid, bluetoothRouted
+	t.Cleanup(func() { onAndroid, bluetoothRouted = wasAndroid, wasRouted })
+	onAndroid = func() bool { return true }
+	bluetoothRouted = func() (bool, bool) { return true, true }
+	client := sendspinClient("kitchen", "00:00:00:00:00:01", sendspin.Keys{}, nil, nil, noPlayer{}, nil, 0, true, nil)
+	if got := client.Config.OutputRate(); got != audio.BluetoothRate {
+		t.Errorf("an idle Bluetooth route asks for %d Hz, want %d: the first of a stream is lost"+
+			" when the rate changes under it", got, audio.BluetoothRate)
+	}
+	if client.MinBufferMS != sendspinAndroidBuffer {
+		t.Errorf("the client declares a %d ms buffer where Android's deeper output needs %d",
+			client.MinBufferMS, sendspinAndroidBuffer)
 	}
 }
 

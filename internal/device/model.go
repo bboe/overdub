@@ -14,6 +14,8 @@ func Board() string {
 	return board
 }
 
+func HasSpeaker(board string) bool { return board != "cupcake" }
+
 func ModelName(board string) string {
 	if name, ok := models[board]; ok {
 		return name

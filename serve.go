@@ -59,6 +59,7 @@ const (
 
 	sendspinBuffer          = 500
 	sendspinBluetoothBuffer = 900
+	sendspinAndroidBuffer   = 700
 	sendspinLead            = 350
 	sendspinBluetoothLead   = 1100
 
@@ -622,11 +623,19 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	}
 	server.UseMicMute(micSetter(i))
 
-	lipc := device.HasLIPC()
+	lipc, android := device.HasLIPC(), device.IsAndroid()
 	voice := keptVoiceMode()
-	if lipc {
+	if lipc || android {
 		go device.FollowVolume()
 		server.UseVolumeSetter(device.SetMusicVolume)
+	}
+	if !device.HasSpeaker(deviceBoard) {
+		server.OmitSpeaker()
+	}
+	if android {
+		server.UseMute(muteWithoutKeys)
+	}
+	if lipc {
 		server.UseMute(setSpeakerMute)
 		useMuteLevel(server.SpeakerLevel)
 		go func() {
@@ -637,7 +646,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		voice.note = server.NoteReply
 		server.UseVoice(voiceModes, voice.Mode, voice.Set, voice.Reply)
 	} else {
-		log.Printf("this %s has no LIPC, so volume, voice modes and alexa commands are not offered", deviceModel)
+		log.Printf("this %s has no LIPC, so voice modes and alexa commands are not offered", deviceModel)
 	}
 
 	if clips != nil {
@@ -1424,6 +1433,12 @@ func setSpeakerMute(on bool) {
 	setMuteLocked(on)
 }
 
+func muteWithoutKeys(on bool) {
+	if err := device.SetMusicMute(on); err != nil {
+		mutePeer.Printf("%v", err)
+	}
+}
+
 func setMuteLocked(on bool) {
 	if muteLevel == nil {
 		mutePeer.Printf("volume: a mute arrived before the level could be read, so" +
@@ -1565,6 +1580,18 @@ func setSpeakerVolume(percent int) {
 	}
 }
 
+var (
+	onAndroid       = device.IsAndroid
+	bluetoothRouted = device.BluetoothRouted
+)
+
+func outputRate(android, routed bool, rate int) int {
+	if android && routed {
+		return audio.BluetoothRate
+	}
+	return rate
+}
+
 func sendspinClient(name, mac string, keys sendspin.Keys, records *sendspin.Records,
 	last *sendspin.LastPlayback, player sendspin.Player,
 	peer *untrustedlog.Log, delay int, unknown bool,
@@ -1577,7 +1604,10 @@ func sendspinClient(name, mac string, keys sendspin.Keys, records *sendspin.Reco
 		BufferCapacity: sendspin.BufferCapacity,
 	}
 	if player != nil {
-		config.OutputRate = audio.OutputRate
+		config.OutputRate = func() int {
+			routed, _ := bluetoothRouted()
+			return outputRate(onAndroid(), routed, audio.OutputRate())
+		}
 		config.Elsewhere = elsewhere
 	}
 	if server := api.Load(); server != nil && server.CanSetVolume() {
@@ -1586,11 +1616,15 @@ func sendspinClient(name, mac string, keys sendspin.Keys, records *sendspin.Reco
 			config.SetMute = server.SetSpeakerMute
 		}
 	}
+	buffer := sendspinBuffer
+	if onAndroid() {
+		buffer = sendspinAndroidBuffer
+	}
 	return &sendspin.Client{
 		Config:               config,
 		Keys:                 keys,
 		PSKs:                 sendspin.PSKSet{Pairing: keys.PairingPSK, Records: records},
-		MinBufferMS:          sendspinBuffer,
+		MinBufferMS:          buffer,
 		BluetoothMinBufferMS: sendspinBluetoothBuffer,
 		RequiredLeadMS:       sendspinLead,
 		BluetoothLeadMS:      sendspinBluetoothLead,

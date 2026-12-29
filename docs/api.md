@@ -337,7 +337,9 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 ### Whether the Dot is registered
 
-- From `/data/ace/kvstorage/map.db`, Alexa's own credential store: a
+- On cupcake it is an account of type `com.amazon.account` in `dumpsys
+  account`, as on Fire OS 5. A dump with no `Accounts:` line is no reading.
+- Elsewhere it is `/data/ace/kvstorage/map.db`, Alexa's own credential store: a
   `refresh_token` row is a registered Dot. docs/command.md has the store and
   the reader, because the same row is the command's credential.
 - A store without the row, without the table or empty is "not registered".
@@ -376,6 +378,9 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   on the jack.
 - Fire OS 5 read `mBluetoothName` under `Audio routes:` in `dumpsys audio`.
   Fire OS 6 has no audio service.
+
+- On cupcake it is the music stream's `Devices` in `dumpsys audio`, read with
+  the volume below.
 
 ### Which speaker is connected
 
@@ -419,7 +424,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - **A route change to or from `bluetooth` wakes the minute poll**, so the name
   follows the route within about a second. A change between the speaker and
   the jack cannot move the name and wakes nothing. `wakeGap` bounds a route
-  that flaps.
+  that flaps. cupcake publishes `speaker` as unknown, but the wake compares the
+  route before that, or leaving `bluetooth` would wake nothing there.
 - **A swap from 1 speaker to another waits for the minute tick**, if the route
   never leaves `bluetooth`. On Fire OS 5 the link dropped between speakers in
   practice: across 6 transitions, the name and the route arrived together, 1
@@ -429,7 +435,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 - `btclient` also pairs: `scan`, `stopscan`, `pairconnect <address>`, `connect`,
   `disconnect`, `unpair` and `bondedlist`. The three models print the same help.
-  The controls are listed only when `/system/bin/btclient` exists.
+  The controls are listed only when `/system/bin/btclient` exists, and cupcake
+  has none.
 - Its output arrives only at exit, so a scan cannot stop at the first speaker.
   It runs its whole 15 seconds.
 - A scan answers with everything nearby: 2 set-top boxes, a display and a crowd
@@ -458,6 +465,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 ## The volume
 
+- cupcake has no audiod. See "The volume on cupcake" below.
 - audiod keeps a level per output, 0 to 100, and `MainVolume` is the live
   output's. Unplugging the jack sent `AuxPluggedState 0`, then
   `OutputDeviceChanged "SPEAKER##"`, then `MainVolume` went from the jack's 77
@@ -488,6 +496,34 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   stale. It is restarted every 10 seconds, and the failure is logged once.
 - A line that does not parse changes nothing. A level outside 0 to 100 is
   clamped.
+
+### The volume on cupcake
+
+- `dumpsys audio` prints the music stream's mute, its index on each device out
+  of 30, and the device it plays on. One dump took 0.04 seconds, 0.02 of it
+  CPU, so the daemon reads one every 2 seconds, 1% of a core.
+- A poll that fails keeps the last reading, and 3 in a row make it unknown. A
+  dump has 1 second to answer, and a volume command is dropped while the level
+  is unknown.
+- The level is set with `service call audio 3`, `setStreamVolume`, and the mute
+  with `service call audio 2`, `adjustStreamVolume` by -100 or 100.
+- **The numbers are this build's, not Android's.** They were read from
+  `IAudioService$Stub` in its `boot-framework.oat`. Fire OS 5 used 4 and 8,
+  which are `isStreamMute` and `getStreamVolume` here: they answer
+  `Parcel(00000000` and change nothing. So each set is read back, and one that
+  did not take is an error.
+- A call with arguments missing is not refused. Each is read as 0, so
+  `setStreamVolume` with only a stream sets the level to 0.
+- Alexa follows a set without an earcon: she reported 60% after step 18.
+- At index 0 Android calls the stream muted, and an unmute lifts nothing. So
+  level 0 is reported as 0 and not muted.
+- cupcake has no volume keys, so the mute holds none.
+- A set above step 0 lifts the mute there: muted at step 29, a set to 18 read
+  back `Muted: false`.
+- `bluetooth_device` is `mCurrentDevice` under `Profile: A2dpService` in
+  `dumpsys bluetooth_manager`, with the name from `bt_config.conf`.
+- A dump that names no device for the music stream is a failed poll. The level
+  under `default` is not the one that plays.
 
 ### What the reading carries
 
@@ -554,7 +590,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   keys are held while muted, by a grab or inside the action node's: docs/
   hardware.md has which. The first press lifts the mute and moves nothing.
 - **Only the keys lift a mute.** A level set from Home Assistant or a server
-  lands and leaves the mute on.
+  lands and leaves the mute on. cupcake is the exception: see "The volume on
+  cupcake".
 - A daemon that cannot take the grab mutes anyway and logs it. The cost: Alexa's
   advanced factory reset cannot complete while muted.
 - At start the daemon waits up to 30 seconds for the first reading, then holds

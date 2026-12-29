@@ -92,6 +92,9 @@ func stepLevel(step int) int { return int(math.Round(float64(step) * 100 / Volum
 func clampLevel(level int) int { return min(max(level, 0), 100) }
 
 func SetMusicVolume(step int) error {
+	if IsAndroid() {
+		return setAndroidVolume(step)
+	}
 	level := stepLevel(step)
 	if err := lipcSet(puffin, "AvsVolume", level); err != nil {
 		return fmt.Errorf("volume: step %d was refused: %w", step, err)
@@ -101,6 +104,9 @@ func SetMusicVolume(step int) error {
 }
 
 func SetMusicMute(on bool) error {
+	if IsAndroid() {
+		return setAndroidMute(on)
+	}
 	state := 0
 	if on {
 		state = 1
@@ -149,6 +155,10 @@ func notifyLocked() {
 }
 
 func FollowVolume() {
+	if IsAndroid() {
+		followAndroidVolume()
+		return
+	}
 	said := false
 	for {
 		start := time.Now()

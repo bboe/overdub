@@ -33,11 +33,14 @@ cupcake, the Echo Input, `ro.product.model` `AEOCK`:
   It has no LIPC, PuffinApp, `acebuttond` or `libmixerAPI.so`. So the version
   name does not say which stack an Echo runs. The daemon asks whether
   `/system/bin/lipc-get-prop` exists.
-- Without LIPC the daemon does not offer the volume and mute commands, the
-  voice modes or the Alexa command, and it does not start the relay. `volume`,
-  `output_device`, `bluetooth_device` and `alexa_registered` read unknown.
-- `/system/bin/app_process` tells the boot script that it runs on Android.
-  Sound goes through OpenSL ES, docs/audio.md.
+- Without LIPC the daemon does not offer the voice modes or the Alexa command,
+  and it does not start the relay.
+- `/system/bin/app_process` tells the daemon and the boot script that they run
+  on Android. The volume, the route, the Bluetooth speaker and the registration
+  then come from `dumpsys`, docs/api.md, and sound goes through OpenSL ES,
+  docs/audio.md.
+- With nothing on the jack and no Bluetooth speaker, Android names its route
+  `speaker`. cupcake has none, so `output_device` is unknown then.
 - The numbers differ and so does the grouping, so no node is named in the
   binary. The daemon finds each by the keycode it declares, reading
   `EVIOCGBIT`, and skips a node whose `/sys/class/input` link runs through

@@ -356,7 +356,7 @@ Sendspin identity.
 - The first key press lifts the mute and moves nothing. The next moves the
   volume.
 - A Home Assistant slider moved while muted sets the level and leaves the mute
-  on.
+  on. On the Echo Input, which has no volume keys, it lifts the mute.
 - While muted, nothing else on the Dot sees a volume key. Alexa's advanced
   factory reset (mute and volume down held) cannot complete.
 
@@ -378,6 +378,8 @@ Sendspin identity.
 - Home Assistant does not show a failure. The log in
   `/data/local/tmp/overdub.log` says why, on a line that starts `bluetooth:`.
 - Alexa takes all of this as her own, and still reports it to Amazon.
+- The Echo Input does not have these controls. Pair its speaker with Alexa or in
+  Amazon's app; what overdub plays then goes to it too.
 
 ### Playing something on it
 

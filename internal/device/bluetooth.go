@@ -55,6 +55,9 @@ func outputBluetooth(output string) (connected, known bool) {
 }
 
 func BluetoothDevice() (string, bool) {
+	if IsAndroid() {
+		return androidBluetoothDevice()
+	}
 	connected, known := BluetoothRouted()
 	if !known {
 		return "", false

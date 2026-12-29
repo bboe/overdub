@@ -36,3 +36,11 @@ func TestEveryModelNameCarriesNoDot(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyTheEchoInputHasNoSpeaker(t *testing.T) {
+	for board := range models {
+		if got, want := HasSpeaker(board), board != "cupcake"; got != want {
+			t.Errorf("HasSpeaker(%q) = %v, want %v", board, got, want)
+		}
+	}
+}

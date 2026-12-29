@@ -270,9 +270,10 @@ type Server struct {
 
 	replyMu sync.Mutex
 
-	satellite bool
-	voiceConn *conn
-	turn      *Turn
+	satellite   bool
+	speakerless bool
+	voiceConn   *conn
+	turn        *Turn
 
 	handshakeWait time.Duration
 	pingWait      time.Duration

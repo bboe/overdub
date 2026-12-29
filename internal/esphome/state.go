@@ -131,9 +131,9 @@ func (s *Server) readLive() []reading {
 		{key: s.keyVolume, value: volumes.Percent, ok: volumes.OK},
 		{key: s.keyJackOn, value: boolValue(occupied), ok: jackOK, kind: kindBinary},
 	}
-	route, routeKnown := activeRoute(btOn, btOK, occupied, jackOK)
+	route, routeKnown := s.route(btOn, btOK, occupied, jackOK)
 	out = append(out, reading{key: s.keyOutput, text: route, ok: routeKnown, kind: kindTextSensor})
-	s.routeObserved(route, routeKnown)
+	s.routeObserved(activeRoute(btOn, btOK, occupied, jackOK))
 	if volumes.OK && volumes.Max > 0 {
 		out = append(out, reading{
 			key:   s.keySpeaker,

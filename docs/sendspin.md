@@ -286,7 +286,8 @@ Dot, activated with no role over the Sentinel and stayed connected.
   quiet passage, where a block of silence is an 11-byte frame. `streamHold` is
   sized for that cap.
 - `min_buffer_ms` is `sendspinBuffer`, 500. Over Bluetooth it is 900; "Over
-  Bluetooth" below says why.
+  Bluetooth" below says why. On cupcake's jack it is 700: the output holds
+  about 470 ms there, and with 500 each of 5 starts dropped 4 to 57 ms.
 - `output_delay_ms` starts at **0**. It is not the place for the ~95 ms
   docs/audio.md measures: the spec says it is the delay *past* the audio port,
   and a Dot's speaker is before the port. Music Assistant exposes it as
