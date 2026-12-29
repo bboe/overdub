@@ -6,6 +6,11 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A Bluetooth speaker can be paired, connected, disconnected and forgotten from
+  Home Assistant, without Amazon's app.
+
 ### Changed
 
 - The installer stops before it changes anything on a device that is not a

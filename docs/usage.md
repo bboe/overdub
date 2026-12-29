@@ -247,6 +247,9 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | switch | `sendspin` | config | on: Sendspin is up (10) |
 | number | `sendspin_output_delay` | config | 0 to 5,000 ms (11) |
 | select | `voice_mode` | config | starts `pass through` (13) |
+| switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
+| button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
+| button | `forget_bluetooth_speaker` | config | unpairs the speaker (17) |
 | update | `firmware` | config | the latest release (12) |
 | button | `restart` | config | restarts the Dot (14) |
 | assist_satellite | `assist_satellite` | -- | answers in `intercept` (15) |
@@ -309,6 +312,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
     read 8. Compare a reading with the same Echo's earlier readings, not with
     another model's. A reading is sent when it moves at least 5 lux, and at
     least 10%, from the last one sent, so dim noise such as 5 to 8 is not sent.
+17. See [A Bluetooth speaker](#a-bluetooth-speaker).
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
@@ -355,6 +359,25 @@ Sendspin identity.
   on.
 - While muted, nothing else on the Dot sees a volume key. Alexa's advanced
   factory reset (mute and volume down held) cannot complete.
+
+### A Bluetooth speaker
+
+- To pair one, put it in pairing mode, then press `pair_bluetooth_speaker`. The
+  Dot looks for 15 seconds, then pairs and connects it. A speaker that is only
+  switched on does not answer: it must be in pairing mode.
+- With 2 speakers in pairing mode, the Dot pairs neither. Take one out of
+  pairing mode and press again.
+- `bluetooth_speaker_connected` connects and disconnects a paired speaker. It
+  takes about 4 seconds, and up to 20 to give up. It follows the sound, so it
+  also moves when the speaker is switched off or Alexa connects it. With more
+  than one paired, it tries each until one connects.
+- `forget_bluetooth_speaker` unpairs the connected speaker, or the only one
+  paired. With 2 paired and neither connected, it does nothing: connect the one
+  to forget first.
+- A speaker connected to another device may refuse. Disconnect it there first.
+- Home Assistant does not show a failure. The log in
+  `/data/local/tmp/overdub.log` says why, on a line that starts `bluetooth:`.
+- Alexa takes all of this as her own, and still reports it to Amazon.
 
 ### Playing something on it
 

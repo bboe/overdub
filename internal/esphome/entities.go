@@ -35,6 +35,10 @@ const (
 
 	adbKeysIcon   = "mdi:key-chain"
 	bluetoothIcon = "mdi:bluetooth"
+
+	pairIcon    = "mdi:bluetooth-settings"
+	forgetIcon  = "mdi:bluetooth-off"
+	connectIcon = "mdi:bluetooth-audio"
 )
 
 // UpdateCommand
@@ -218,6 +222,40 @@ func (s *Server) listEntities(conn *conn) error {
 		sw.u32(8, entityCategoryConfig)
 		if err := s.send(conn, msgListSwitch, sw.b); err != nil {
 			return err
+		}
+	}
+
+	if s.connectSpeaker != nil {
+		var sw pb
+		sw.str(1, "bluetooth_speaker_connected")
+		sw.fixed32(2, s.keyBTOn)
+		sw.str(3, "Bluetooth speaker connected")
+		sw.str(5, connectIcon)
+		sw.boolean(6, false)
+		sw.boolean(7, false)
+		sw.u32(8, entityCategoryConfig)
+		if err := s.send(conn, msgListSwitch, sw.b); err != nil {
+			return err
+		}
+		for _, b := range []struct {
+			objectID string
+			key      uint32
+			name     string
+			icon     string
+		}{
+			{"pair_bluetooth_speaker", s.keyBTPair, "Pair Bluetooth speaker", pairIcon},
+			{"forget_bluetooth_speaker", s.keyBTForget, "Forget Bluetooth speaker", forgetIcon},
+		} {
+			var button pb
+			button.str(1, b.objectID)
+			button.fixed32(2, b.key)
+			button.str(3, b.name)
+			button.str(5, b.icon)
+			button.boolean(6, false) // disabled_by_default
+			button.u32(7, entityCategoryConfig)
+			if err := s.send(conn, msgListButton, button.b); err != nil {
+				return err
+			}
 		}
 	}
 

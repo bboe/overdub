@@ -424,6 +424,37 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   practice: across 6 transitions, the name and the route arrived together, 1
   to 3 seconds behind the device.
 
+### Pairing and connecting a speaker
+
+- `btclient` also pairs: `scan`, `stopscan`, `pairconnect <address>`, `connect`,
+  `disconnect`, `unpair` and `bondedlist`. The three models print the same help.
+  The controls are listed only when `/system/bin/btclient` exists.
+- Its output arrives only at exit, so a scan cannot stop at the first speaker.
+  It runs its whole 15 seconds.
+- A scan answers with everything nearby: 2 set-top boxes, a display and a crowd
+  of BLE addresses beside one speaker. So only an audio class is a speaker. A
+  microphone and the video classes are not. A JBL Go 3 is `240414`.
+  A set-top box is `280424` and a display `08043c`, both in the audio and video
+  major class, so the minor class is checked too.
+- The name and the class are the lines after an address. A name is a stranger's
+  text, so it is cut and quoted in the log, and never sent to `btclient`. Only
+  an address of the right shape is.
+- **`Status: 0` means accepted, not connected.** With the speaker held by
+  another Echo, donut answered `Status: 0` and the connect failed within 15
+  seconds. So a connect is believed when the speaker is in `connectedlist` and
+  the route is `bluetooth`, and a disconnect when neither is so.
+- After the mixer was killed, the speaker stayed in `connectedlist` while the
+  route was `speaker`, and `connect` changed nothing. So a speaker that is
+  connected with no route is disconnected first.
+- The switch reads the route, which the live tick already holds, so it costs
+  nothing.
+- A switch turned on while a speaker plays does nothing, whichever is first in
+  `bondedlist`. With the route unread it is refused: the speaker may be playing,
+  and disconnecting it would stop the sound.
+- A paired phone is never touched: a speaker is a device whose section in
+  `bt_config.conf` lists the A2DP sink service.
+- One request runs at a time. Another is dropped, and the log says so.
+
 ## The volume
 
 - audiod keeps a level per output, 0 to 100, and `MainVolume` is the live

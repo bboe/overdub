@@ -671,6 +671,10 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		os.Exit(0)
 	})
 
+	if device.CanPairSpeaker() {
+		useBluetooth(server)
+	}
+
 	var rebooting sync.Once
 	server.UseRestart(func() {
 		rebooting.Do(func() {
@@ -1355,9 +1359,10 @@ var muted struct {
 }
 
 var (
-	mutePeer   = &untrustedlog.Log{Subject: "volume"}
-	muteSetter = device.SetMusicMute
-	muteLevel  func() (percent int, muted, ok bool)
+	mutePeer    = &untrustedlog.Log{Subject: "volume"}
+	speakerPeer = &untrustedlog.Log{Subject: "bluetooth"}
+	muteSetter  = device.SetMusicMute
+	muteLevel   func() (percent int, muted, ok bool)
 
 	muteGuard func() (volumeGuard, error)
 )
@@ -1366,6 +1371,40 @@ func useMuteLevel(level func() (percent int, muted, ok bool)) {
 	muted.mu.Lock()
 	defer muted.mu.Unlock()
 	muteLevel = level
+}
+
+func useBluetooth(server *esphome.Server) {
+	var busy sync.Mutex
+	run := func(what string, act func() (string, error)) {
+		if !busy.TryLock() {
+			speakerPeer.Printf("bluetooth: asked to %s a speaker while still busy with the last"+
+				" request, so nothing was done", what)
+			return
+		}
+		go func() {
+			defer busy.Unlock()
+			name, err := act()
+			name = untrustedlog.Cut(name)
+			if err != nil {
+				if name != "" {
+					what = fmt.Sprintf("%s %q", what, name)
+				}
+				speakerPeer.Printf("bluetooth: could not %s: %v", what, err)
+				return
+			}
+			speakerPeer.Printf("bluetooth: %s: %q, done", what, name)
+		}()
+	}
+	server.UseBluetooth(
+		func() { run("pair", device.PairSpeaker) },
+		func() { run("forget", device.ForgetSpeaker) },
+		func(on bool) {
+			if on {
+				run("connect", device.ConnectSpeaker)
+				return
+			}
+			run("disconnect", device.DisconnectSpeaker)
+		})
 }
 
 func setSpeakerMute(on bool) {

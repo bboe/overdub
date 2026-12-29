@@ -164,6 +164,9 @@ type Server struct {
 	keySpeaker  uint32
 	keyMicMute  uint32
 	keySendspin uint32
+	keyBTPair   uint32
+	keyBTForget uint32
+	keyBTOn     uint32
 	keyDelay    uint32
 	keyADBKeys  uint32
 	keyKeyList  uint32
@@ -225,6 +228,11 @@ type Server struct {
 
 	sendspinOn  func() bool
 	sendspinSet func(bool)
+
+	pairSpeaker    func()
+	forgetSpeaker  func()
+	connectSpeaker func(bool)
+
 	delayMS     func() int
 	delaySet    func(int)
 	delayMaxMS  int
@@ -308,6 +316,9 @@ func NewServer(name, model, version, mac string, psk []byte) *Server {
 		keySpeaker:   entityKey("speaker"),
 		keyMicMute:   entityKey("microphone_muted"),
 		keySendspin:  entityKey("sendspin"),
+		keyBTPair:    entityKey("pair_bluetooth_speaker"),
+		keyBTForget:  entityKey("forget_bluetooth_speaker"),
+		keyBTOn:      entityKey("bluetooth_speaker_connected"),
 		keyDelay:     entityKey("sendspin_output_delay"),
 		keyADBKeys:   entityKey("set_adb_keys"),
 		keyKeyList:   entityKey("adb_keys"),
@@ -421,6 +432,10 @@ func (s *Server) NoteReply() {
 	s.replyMu.Lock()
 	defer s.replyMu.Unlock()
 	s.publish("reply", []reading{{key: s.keyReply, text: s.reply(), ok: true, kind: kindTextSensor}})
+}
+
+func (s *Server) UseBluetooth(pair, forget func(), connect func(bool)) {
+	s.pairSpeaker, s.forgetSpeaker, s.connectSpeaker = pair, forget, connect
 }
 
 func (s *Server) UseRestart(restart func()) {
@@ -807,6 +822,11 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 				conn.sock.RemoteAddr(), onOff(on))
 			s.sendspinSet(on)
 		}
+		if s.connectSpeaker != nil && key == s.keyBTOn {
+			conn.noted = fmt.Sprintf("esphome api: %s switched the bluetooth speaker %s",
+				conn.sock.RemoteAddr(), onOff(on))
+			s.connectSpeaker(on)
+		}
 		return nil
 
 	case msgUpdateCommand:
@@ -846,6 +866,14 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 		if key == s.keyRestart && s.restart != nil {
 			conn.noted = fmt.Sprintf("esphome api: %s asked to restart the Dot", conn.sock.RemoteAddr())
 			go s.restart()
+		}
+		if key == s.keyBTPair && s.pairSpeaker != nil {
+			conn.noted = fmt.Sprintf("esphome api: %s asked to pair a bluetooth speaker", conn.sock.RemoteAddr())
+			s.pairSpeaker()
+		}
+		if key == s.keyBTForget && s.forgetSpeaker != nil {
+			conn.noted = fmt.Sprintf("esphome api: %s asked to forget the bluetooth speaker", conn.sock.RemoteAddr())
+			s.forgetSpeaker()
 		}
 		return nil
 

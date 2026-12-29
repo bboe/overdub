@@ -13,7 +13,12 @@ import (
 	"time"
 )
 
-const audioSink = "0000110b-0000-1000-8000-00805f9b34fb"
+const (
+	audioSink = "0000110b-0000-1000-8000-00805f9b34fb"
+
+	listBonded    = "bondedlist"
+	listConnected = "connectedlist"
+)
 
 var (
 	btConfigPath = "/data/misc/bluedroid/bt_config.conf"
@@ -61,10 +66,7 @@ func BluetoothDevice() (string, bool) {
 	if err != nil || len(addresses) == 0 {
 		return "", false
 	}
-	var sections map[string]map[string]string
-	if config, err := os.ReadFile(btConfigPath); err == nil {
-		sections = parseBTConfig(string(config))
-	}
+	sections := btSections()
 	pick := ""
 	for _, address := range addresses {
 		if strings.Contains(strings.ToLower(sections[address]["Service"]), audioSink) {
@@ -78,34 +80,61 @@ func BluetoothDevice() (string, bool) {
 		}
 		pick = addresses[0]
 	}
-	if name := strings.TrimSpace(sections[pick]["Name"]); name != "" {
-		return strings.ToValidUTF8(name, "\uFFFD"), true
+	return btName(sections, pick), true
+}
+
+func btSections() map[string]map[string]string {
+	config, err := os.ReadFile(btConfigPath)
+	if err != nil {
+		return nil
 	}
-	return pick, true
+	return parseBTConfig(string(config))
+}
+
+func btName(sections map[string]map[string]string, address string) string {
+	if name := strings.TrimSpace(sections[address]["Name"]); name != "" {
+		return strings.ToValidUTF8(name, "\uFFFD")
+	}
+	return address
 }
 
 var (
 	btAddress = regexp.MustCompile(`^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$`)
 	btLine    = regexp.MustCompile(`INFO\[\d+\]: (.*)$`)
-	btCount   = regexp.MustCompile(`^Got (\d+) devices for getConnectedDevices$`)
+	btCount   = regexp.MustCompile(`^Got (\d+) devices for get(?:Connected|Bonded)Devices$`)
 )
 
-func connectedDevices() ([]string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), btTimeout)
+func connectedDevices() ([]string, error) { return deviceList(listConnected) }
+
+func deviceList(command string) (addresses []string, err error) {
+	err = btSession(btTimeout, func(r io.Reader) (err error) {
+		addresses, err = readConnected(r)
+		return err
+	}, btStep{command, btQuitAfter})
+	return addresses, err
+}
+
+type btStep struct {
+	command string
+	wait    time.Duration
+}
+
+func btSession(timeout time.Duration, read func(io.Reader) error, steps ...btStep) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, btClientArgv[0], btClientArgv[1:]...)
 	cmd.WaitDelay = btWait
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return err
 	}
 	stop := context.AfterFunc(ctx, func() { _ = stdout.Close() })
 	defer stop()
@@ -113,18 +142,17 @@ func connectedDevices() ([]string, error) {
 		_ = stdin.Close()
 		_ = cmd.Wait()
 	}()
-	if _, err := io.WriteString(stdin, "connectedlist\n"); err != nil {
-		return nil, err
+	for _, step := range append(steps, btStep{command: "quit"}) {
+		if _, err := io.WriteString(stdin, step.command+"\n"); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(step.wait):
+		}
 	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(btQuitAfter):
-	}
-	if _, err := io.WriteString(stdin, "quit\n"); err != nil {
-		return nil, err
-	}
-	return readConnected(stdout)
+	return read(stdout)
 }
 
 func readConnected(r io.Reader) ([]string, error) {

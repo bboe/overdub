@@ -10,6 +10,7 @@ credential on the Echo.
   Alexa's own listening.
 - The Echo joins Music Assistant as a Sendspin player, through its own speaker
   or a paired Bluetooth speaker.
+- A Bluetooth speaker pairs from Home Assistant, without Amazon's app.
 - A media player, sensors, and an update entity that installs signed releases.
 
 ## Install
