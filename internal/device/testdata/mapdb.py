@@ -76,11 +76,31 @@ def build(name: str, rows: dict[str, str], page_size: int, filler: int) -> None:
     print(name, path.stat().st_size, "bytes")
 
 
+def build_gateway(name: str, url: str) -> None:
+    path = HERE / name
+    path.unlink(missing_ok=True)
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA page_size = 4096")
+    connection.execute(
+        "CREATE TABLE avsGatewayManager_verificationState"
+        " (key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)"
+    )
+    connection.execute(
+        "INSERT INTO avsGatewayManager_verificationState VALUES (?, ?)",
+        ("state", f'{{"gatewayURL":"{url}","isVerified":true}}'),
+    )
+    connection.commit()
+    connection.close()
+    print(name, path.stat().st_size, "bytes")
+
+
 def main() -> None:
     build("registered.db", REGISTERED, 1024, 60)
     build("unregistered.db", UNREGISTERED, 1024, 60)
     build("default-pages.db", REGISTERED, 4096, 0)
     (HERE / "empty.db").write_bytes(b"")
+    build_gateway("gateway-amazon.db", "https://bob-dispatch-prod-eu.amazon.com")
+    build_gateway("gateway-relay.db", "https://127.0.0.1:8443")
 
 
 if __name__ == "__main__":

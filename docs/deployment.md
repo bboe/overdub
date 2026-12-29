@@ -435,7 +435,8 @@ before it writes.
 
 - Routing Alexa's session through the daemon writes outside this daemon's own
   namespace: PuffinApp's `AVSEndpoint`, and two files under `/system`, which
-  needs `/` remounted.
+  needs `/` remounted. On cupcake it is the gateway Alexa saves, not
+  `AVSEndpoint`, and one file: docs/voice.md has the write that undoes it.
 - So uninstall has three steps the rest of the daemon does not need. Each is read
   back, and a failure warns rather than passing quietly:
   1. Point `AVSEndpoint` back at the `acl.endpoint` in

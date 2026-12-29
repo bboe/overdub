@@ -121,7 +121,8 @@
 - One LIPC property outside this daemon's namespace is written,
   `com.amazon.puffin AVSEndpoint`, and two files outside `/data`, under
   `/system`. All three are undone by `--uninstall`, and docs/voice.md says
-  what happens if they are not.
+  what happens if they are not. On cupcake it is one Android property,
+  `persist.amazon.scl.host`, and one file.
 - In `intercept`, one `OUTPUT` rule cuts Amazon's hybrid engine off the
   network. It lives only in the chain, and `--uninstall` deletes it.
 

@@ -27,6 +27,10 @@ from collections.abc import Callable, Generator
 from typing import NoReturn, TextIO
 
 ADB_COPY = "/data/misc/adb/adb_keys"
+ANDROID_ALEXA = "amazon.speech.sim"
+ANDROID_GATEWAY_DB = "/data/data/amazon.speech.sim/databases/miscDatabase.db"
+ANDROID_HOST_PROP = "persist.amazon.scl.host"
+ANDROID_STOCK = "https://avs-alexa-14-na.amazon.com"
 API_PORT = 6053
 BINARY = "/data/local/bin/overdub"
 BIN_DIR = "/data/local/bin"
@@ -143,6 +147,20 @@ def adb_ok(*args: str) -> str:
     if code != 0:
         fail("adb", f"adb {' '.join(args)} failed:", *out.strip().split("\n"))
     return out
+
+
+def android_endpoints() -> set[str] | None:
+    answer = shell(
+        f"[ ! -e {ANDROID_GATEWAY_DB} ] || grep -a -o"
+        f""" 'gatewayURL":"https://[A-Za-z0-9.:-]*' {ANDROID_GATEWAY_DB}"""
+        "\n[ $? -lt 2 ] || echo failed\n"
+        f"getprop {ANDROID_HOST_PROP}; echo checked"
+    )[1]
+    *values, last = [line for line in answer.split("\n") if line] or [""]
+    if last != "checked" or "failed" in values:
+        return None
+    urls = (value.removeprefix('gatewayURL":"') for value in values)
+    return {url for url in urls if url.startswith("https://")}
 
 
 @contextlib.contextmanager
@@ -853,6 +871,35 @@ def reboot_to_start(name: str) -> None:
         reboot_and_wait(name)
 
 
+def release_android_voice() -> None:
+    now = android_endpoints()
+    if now is None:
+        warn(
+            "voice",
+            "Could not read where Alexa sends her session. If it is still"
+            f" {VOICEURL}, nothing listens there and she cannot answer.",
+        )
+        return
+    if VOICEURL not in now:
+        shell(f"setprop {ANDROID_HOST_PROP} ''")
+        ok("voice", "Alexa's session goes to Amazon")
+        return
+    pending(detail=f"pointing Alexa back at {ANDROID_STOCK}", label="voice")
+    shell(f"setprop {ANDROID_HOST_PROP} {ANDROID_STOCK}\nkill $(pidof {ANDROID_ALEXA})")
+    if wait_for(lambda: android_endpoints() == {ANDROID_STOCK}, seconds=30):
+        shell(f"setprop {ANDROID_HOST_PROP} ''")
+        STATE.changed = True
+        ok("voice", f"Alexa's session goes to {ANDROID_STOCK} again")
+        return
+    warn(
+        "voice",
+        f"Alexa did not take up {ANDROID_STOCK}. If she still uses {VOICEURL},"
+        f" nothing listens there and she cannot answer. {ANDROID_HOST_PROP} stays"
+        " set, so she takes it up when she next starts. Reboot the Echo, then run"
+        " this again to clear it.",
+    )
+
+
 def release_voice() -> None:
     now = endpoint()
     if now is None:
@@ -1194,6 +1241,8 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
     shell("stop overdub")
     if probe("-e /system/bin/lipc-get-prop") != "no":
         release_voice()
+    elif probe("-e /system/bin/app_process") != "no":
+        release_android_voice()
 
     shell(f"rm -f {LOG}\nrmdir /data/local/bin 2>/dev/null\ntrue")
     if STATE.changed:

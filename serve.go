@@ -642,16 +642,17 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 			device.AwaitVolume(volumeWait)
 			holdKeysIfMuted()
 		}()
-
+	} else {
+		log.Printf("this %s has no LIPC, so alexa commands are not offered", deviceModel)
+	}
+	if lipc || android {
 		voice.note = server.NoteReply
 		server.UseVoice(voiceModes, voice.Mode, voice.Set, voice.Reply)
-	} else {
-		log.Printf("this %s has no LIPC, so voice modes and alexa commands are not offered", deviceModel)
 	}
 
 	if clips != nil {
 		server.UsePlay(clips.Play, clips.Stop)
-		if lipc {
+		if lipc || android {
 			server.UseSatellite()
 		}
 		voice.answer = avs.Answerer{
@@ -759,7 +760,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		go sweepSendspinRule()
 	}
 
-	if lipc {
+	if lipc || android {
 		go relayVoice(voice)
 	}
 

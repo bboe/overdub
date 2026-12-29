@@ -116,11 +116,58 @@ Measured on donut, Fire OS 6 8888, with a US account.
 adb logcat -v time | grep -E 'setAVSGateway|ApiGateway|SERVER_ENDPOINT_CHANGED'
 ```
 
+## The session on cupcake
+
+Measured on cupcake, Fire OS 6, with a US account.
+
+- Alexa is `amazon.speech.sim`, and its engine is the same AVS Device SDK. The
+  relay, the certificate and `VerifyGateway` work as above. She does not pin
+  Amazon's key. The authority in `cacerts-sha1` alone is enough, so the daemon
+  leaves `cacerts` as it is: on Android every other app trusts that one.
+- There is no LIPC. She reads `persist.amazon.scl.host` when she starts, and
+  only then. About 3 seconds later she saves it as `gatewayURL` in
+  `/data/data/amazon.speech.sim/databases/miscDatabase.db`, with `isVerified`
+  false. She saves it whether or not the endpoint answers. She connects about 9
+  seconds after that, and `isVerified` becomes true.
+- With the property empty she uses the saved gateway. So clearing the property
+  does not undo it: she kept dialing a relay that was gone.
+- So a write sets the property, kills `amazon.speech.sim`, waits for the saved
+  gateway to match, and clears the property. Android starts her again. The
+  saved gateway is then the only state, as `AVSEndpoint` is elsewhere, and a
+  read is a read of that database.
+- Every write cuts off what she is saying. If she will not stay on the relay,
+  the daemon tries again after 30 seconds, then after twice as long each time,
+  up to an hour. An hour without a move, past the end of the wait, starts that
+  over.
+- A stop during the start's write ends it, and the start writes nothing after
+  that. The stop then writes Amazon's gateway back. A write the stop could not
+  cancel would land after the stop's own, on a relay that is gone.
+- A daemon killed between setting the property and her saving it leaves it set,
+  and she would take the relay up at her next start. So a daemon whose relay
+  does not start clears it, even when the saved gateway is Amazon's.
+- She can save it after the write's 15 seconds are over. The write then counts
+  as failed and the property is still set, so the daemon clears it when it next
+  finds the relay saved.
+- `acl.endpoint` is inside her APK, so the daemon and the installer name
+  `https://avs-alexa-14-na.amazon.com` themselves.
+- No hybrid engine runs as a process of its own, and uid 5001 is not hers. So
+  `intercept` cuts nothing off. In 3 intercepted turns the log held only the
+  relay's own directives, and Amazon's `Speak` and `StopCapture` came in every
+  turn of `monitor` just before. That is Amazon not answering, not a count of
+  what was sent.
+- `/proc/net/xt_qtaguid/stats` cannot give that count: it missed the audio the
+  daemon itself sent to Home Assistant.
+- The recognizer gives `Dialog` back before the answer plays, so the answer is
+  not ducked. The clip started 20 ms after the release in 2 of 3 turns.
+
 ## What it changes
 
 - `com.amazon.puffin AVSEndpoint`, a property outside this daemon's namespace.
+  On cupcake it is the gateway Alexa saves, set through
+  `persist.amazon.scl.host` and a restart of `amazon.speech.sim`.
 - One file under `/data/local/bin`, which the daemon creates on first run, and
-  two under `/system`: `cacerts/4c55d173.0` and `cacerts-sha1/cbac1ab7.0`. Each
+  two under `/system`: `cacerts/4c55d173.0` and `cacerts-sha1/cbac1ab7.0`, of
+  which cupcake gets only the second. Each
   always lands under the same name, so nothing has to be kept to remember it
   by; `internal/avs` pins both names with a test, and `--uninstall` names them
   directly.

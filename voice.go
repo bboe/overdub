@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -25,6 +26,8 @@ const (
 	voiceIntercept = "intercept"
 	voiceMonitor   = "monitor"
 	voicePass      = "pass through"
+
+	voiceRestMost = time.Hour
 )
 
 var voiceModes = []string{voiceIntercept, voiceMonitor, voicePass}
@@ -88,6 +91,9 @@ func (v *voiceMode) Set(choice string) {
 }
 
 func (v *voiceMode) cutHybrid() {
+	if device.IsAndroid() {
+		return
+	}
 	v.cutMu.Lock()
 	defer v.cutMu.Unlock()
 	if v.up {
@@ -96,6 +102,9 @@ func (v *voiceMode) cutHybrid() {
 }
 
 func (v *voiceMode) relayUp() {
+	if device.IsAndroid() {
+		return
+	}
 	v.cutMu.Lock()
 	defer v.cutMu.Unlock()
 	v.up = true
@@ -167,6 +176,8 @@ var (
 	voiceUpstream string
 	voiceMoved    string
 	voicePending  bool
+	voiceRest     time.Duration
+	voiceNext     time.Time
 
 	voiceStop, stopFollowing = context.WithCancel(context.Background())
 
@@ -174,6 +185,7 @@ var (
 	sendSpeech     = device.SendSpeech
 	pointSpeech    = device.PointSpeech
 	restoreHybrid  = device.RestoreHybrid
+	writeRestarts  = device.IsAndroid
 )
 
 func upstreamTarget(upstream string) (string, bool) {
@@ -202,6 +214,11 @@ func startVoiceRelay(mode *voiceMode) bool {
 	if err != nil {
 		log.Printf("voice: %v", err)
 		return false
+	}
+	if device.IsAndroid() {
+		paths = slices.DeleteFunc(paths, func(path string) bool {
+			return filepath.Dir(path) != avs.TrustDirSHA1
+		})
 	}
 	var missing []string
 	for _, path := range paths {
@@ -250,10 +267,11 @@ func startVoiceRelay(mode *voiceMode) bool {
 	voicePending = true
 	voiced.Store(true)
 	voiceMu.Unlock()
-	if err := sendSpeech(voiceStop, voiceURL); err != nil {
-		log.Printf("voice: %v; trying again", err)
+	err = takeSpeech(upstream)
+	if voiceStop.Err() != nil {
+		return true
 	}
-	if err := device.PointSpeech(voiceURL); err != nil && !movedDuringStart(upstream) {
+	if err != nil {
 		log.Printf("voice: Alexa was not pointed at the relay: %v", err)
 		voiced.Store(false)
 		stopVoiceRelay()
@@ -289,6 +307,20 @@ func followGateway(relay *avs.Relay) {
 	}
 }
 
+func restartDue(now time.Time) bool {
+	if now.Before(voiceNext) {
+		return false
+	}
+	if now.Sub(voiceNext) > voiceRestMost {
+		voiceRest = firewallRe
+	}
+	voiceNext = now.Add(voiceRest)
+	log.Printf("voice: restarting Alexa to point her back at the relay; she is left alone"+
+		" for %v after this", voiceRest)
+	voiceRest = min(2*voiceRest, voiceRestMost)
+	return true
+}
+
 func followMove(relay *avs.Relay) {
 	now, err := speechEndpoint()
 	if err != nil {
@@ -296,8 +328,10 @@ func followMove(relay *avs.Relay) {
 	}
 	if now == voiceURL {
 		voiceMu.Lock()
-		voicePending = false
-		voiceMu.Unlock()
+		defer voiceMu.Unlock()
+		if voicePending && pointSpeech(voiceStop, voiceURL) == nil {
+			voicePending = false
+		}
 		return
 	}
 	target, ok := upstreamTarget(now)
@@ -316,11 +350,27 @@ func followMove(relay *avs.Relay) {
 	if news {
 		log.Printf("voice: Amazon moved Alexa to %s, so the relay passes her session on there", now)
 	}
+	if writeRestarts() && !restartDue(time.Now()) {
+		return
+	}
 	voicePending = true
 	err = sendSpeech(voiceStop, voiceURL)
 	if err != nil && news {
 		log.Printf("voice: Alexa was not pointed back at the relay: %v", err)
 	}
+}
+
+func takeSpeech(upstream string) error {
+	if err := sendSpeech(voiceStop, voiceURL); err != nil {
+		if voiceStop.Err() != nil {
+			return err
+		}
+		log.Printf("voice: %v; trying again", err)
+	}
+	if err := pointSpeech(voiceStop, voiceURL); err != nil && !movedDuringStart(upstream) {
+		return err
+	}
+	return nil
 }
 
 func movedDuringStart(upstream string) bool {
@@ -350,7 +400,7 @@ func stopVoiceRelay() {
 			return
 		}
 	}
-	if err := pointSpeech(upstream); err != nil {
+	if err := pointSpeech(context.Background(), upstream); err != nil {
 		log.Printf("voice: Alexa is still pointed at a relay that is gone: %v", err)
 		return
 	}

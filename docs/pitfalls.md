@@ -275,6 +275,9 @@ transfer added any other way breaks on Windows and says nothing.
   puts it back at a clean shutdown, but init stops a service with SIGKILL, so a
   restart or a crash leaves it on the relay until the next daemon takes it
   again, or puts it back when its own relay does not start.
+- On cupcake the saved gateway in Alexa's own `miscDatabase.db` does the same.
+  Clearing `persist.amazon.scl.host` reads as an undo and is not one.
+  docs/voice.md has the way back.
 - `/` is remounted for one write and put back in a deferred call, so a failed
   write does not leave the partition writable for the rest of the boot.
 - The files the daemon adds under `/system` always land under the same names,

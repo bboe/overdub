@@ -28,7 +28,7 @@ func fakeEndpoint(t *testing.T, now string) *string {
 
 func TestPointSpeechWritesAndReadsBack(t *testing.T) {
 	now := fakeEndpoint(t, "https://avs-alexa-14-na.amazon.com")
-	if err := PointSpeech("https://127.0.0.1:8443"); err != nil {
+	if err := PointSpeech(context.Background(), "https://127.0.0.1:8443"); err != nil {
 		t.Fatal(err)
 	}
 	if *now != "https://127.0.0.1:8443" {
@@ -47,7 +47,7 @@ func TestPointSpeechWaitsForTheWriteToSettle(t *testing.T) {
 		}
 		return *now, nil
 	}
-	if err := PointSpeech("https://127.0.0.1:8443"); err != nil {
+	if err := PointSpeech(context.Background(), "https://127.0.0.1:8443"); err != nil {
 		t.Errorf("a write that settled after 2 reads was refused: %v", err)
 	}
 }
@@ -63,7 +63,7 @@ func TestAReadThatFailsWhileAlexaReconnectsIsRetried(t *testing.T) {
 		}
 		return *now, nil
 	}
-	if err := PointSpeech("https://127.0.0.1:8443"); err != nil {
+	if err := PointSpeech(context.Background(), "https://127.0.0.1:8443"); err != nil {
 		t.Errorf("a read-back that failed twice while PuffinApp reconnected ended the switch: %v", err)
 	}
 }
@@ -71,7 +71,7 @@ func TestAReadThatFailsWhileAlexaReconnectsIsRetried(t *testing.T) {
 func TestAWriteThatNeverLandsIsAnError(t *testing.T) {
 	fakeEndpoint(t, "https://avs-alexa-14-na.amazon.com")
 	writeEndpoint = func(context.Context, string) error { return nil }
-	if err := PointSpeech("https://127.0.0.1:8443"); err == nil {
+	if err := PointSpeech(context.Background(), "https://127.0.0.1:8443"); err == nil {
 		t.Error("lipc-set-prop exits 0 for a write that did not land, and that was taken" +
 			" for a redirect that worked")
 	}
@@ -84,7 +84,7 @@ func TestPointSpeechLeavesAnEndpointAlreadyThere(t *testing.T) {
 			" Alexa's session")
 		return nil
 	}
-	if err := PointSpeech("https://127.0.0.1:8443"); err != nil {
+	if err := PointSpeech(context.Background(), "https://127.0.0.1:8443"); err != nil {
 		t.Fatal(err)
 	}
 }

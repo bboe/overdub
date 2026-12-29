@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -31,10 +32,16 @@ var (
 	propWaitFor   = 15 * time.Second
 	sdkConfigPath = "/system/etc/AlexaClientSDKConfig.json"
 	readEndpoint  = func() (string, error) {
+		if IsAndroid() {
+			return readAndroidEndpoint()
+		}
 		out, err := lipcReadWithin("-s", puffinService, endpointProp, endpointLIPCTimeout)
 		return strings.TrimRight(out, "\r\n"), err
 	}
 	writeEndpoint = func(ctx context.Context, url string) error {
+		if IsAndroid() {
+			return writeAndroidEndpoint(ctx, url)
+		}
 		return lipcSetString(ctx, puffinService, endpointProp, url, endpointLIPCTimeout)
 	}
 	sdkComment = regexp.MustCompile(`(?m)^\s*//.*$`)
@@ -56,6 +63,11 @@ func SpeechEndpoint() (string, error) { return readEndpoint() }
 func SendSpeech(ctx context.Context, url string) error { return writeEndpoint(ctx, url) }
 
 func SpeechUpstream(ours string) (string, error) {
+	if IsAndroid() {
+		if err := awaitSpeechApp(); err != nil {
+			return "", err
+		}
+	}
 	now, err := awaitEndpoint()
 	if err != nil {
 		return "", err
@@ -76,21 +88,28 @@ func SpeechUpstream(ours string) (string, error) {
 }
 
 func LeaveSpeech(ours string) error {
+	var held error
+	if IsAndroid() {
+		held = dropAndroidOverride(ours)
+	}
 	now, err := awaitEndpoint()
 	if err != nil {
-		return err
+		return errors.Join(held, err)
 	}
 	if now != ours {
-		return nil
+		return held
 	}
 	stock, err := StockSpeechEndpoint()
 	if err != nil {
-		return err
+		return errors.Join(held, err)
 	}
-	return PointSpeech(stock)
+	return PointSpeech(context.Background(), stock)
 }
 
 func StockSpeechEndpoint() (string, error) {
+	if IsAndroid() {
+		return androidStockVoice, nil
+	}
 	raw, err := os.ReadFile(sdkConfigPath)
 	if err != nil {
 		return "", err
@@ -109,11 +128,14 @@ func StockSpeechEndpoint() (string, error) {
 	return config.ACL.Endpoint, nil
 }
 
-func PointSpeech(url string) error {
+func PointSpeech(ctx context.Context, url string) error {
 	if now, err := readEndpoint(); err == nil && now == url {
+		if IsAndroid() {
+			return dropAndroidOverride(url)
+		}
 		return nil
 	}
-	if err := writeEndpoint(context.Background(), url); err != nil {
+	if err := writeEndpoint(ctx, url); err != nil {
 		return err
 	}
 	var got string

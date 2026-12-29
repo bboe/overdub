@@ -166,12 +166,13 @@ on or off: it happens on every Dot that installs the binary.
 Everything in the session is passed on unchanged, so Alexa answers as she did,
 and the daemon reads nothing out of what goes by.
 
-Three things change on the device, and `--uninstall` undoes all three:
+This changes on the device, and `--uninstall` undoes all of it:
 
 | what | where |
 |---|---|
 | where Alexa sends her session | `com.amazon.puffin AVSEndpoint`, over LIPC |
-| two files the daemon added | under `/system/etc/security` |
+| the same, on the Echo Input | the gateway saved in her own `miscDatabase.db` |
+| two files the daemon added, one on the Echo Input | under `/system/etc/security` |
 | what it made for itself on first run | `/data/local/bin/.overdub-avs-identity` |
 
 Nothing has to be put on the Dot for this. The log says it is up:
