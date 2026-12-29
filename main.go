@@ -13,6 +13,8 @@ import (
 	"log"
 	"os"
 	"strings"
+
+	"github.com/bboe/overdub/internal/device"
 )
 
 var version string
@@ -65,6 +67,10 @@ func main() {
 	if err := checkName(flags.Name); err != nil {
 		fmt.Fprintf(os.Stderr, "overdub: %v\n", err)
 		os.Exit(2)
+	}
+
+	if err := device.EnterServedDomain(); err != nil {
+		log.Printf("overdub: %v", err)
 	}
 
 	log.Print(versionLine())

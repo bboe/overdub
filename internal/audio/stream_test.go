@@ -1264,6 +1264,25 @@ func TestAChangeOfOutputPlacesTheStreamAfresh(t *testing.T) {
 	}
 }
 
+func TestAChangeBetweenTwoBurstyOutputsPlacesTheStreamAfresh(t *testing.T) {
+	for _, toBluetooth := range []bool{true, false} {
+		now := time.Now()
+		s := quiet()
+		anchorBursty(s, now)
+		if s.bluetooth = !toBluetooth; !s.anchored {
+			t.Fatal("the stream was not placed before the change")
+		}
+		later := now.Add(burstySlip * 2 / 3)
+		for range anchorTake {
+			s.observe(Point{At: later, Bursty: true, Bluetooth: toBluetooth})
+		}
+		if !s.anchored || !s.origin.Equal(later) {
+			t.Errorf("after a change to Bluetooth %v the stream was placed at %s, want %s",
+				toBluetooth, s.origin.Sub(now), later.Sub(now))
+		}
+	}
+}
+
 func TestScatteredBurstyReadingsAroundTheMappingLeaveItAlone(t *testing.T) {
 	s := quiet()
 	now := time.Now()

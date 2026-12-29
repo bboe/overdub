@@ -216,16 +216,16 @@ func (c *Chime) wake() bool {
 	if time.Now().Before(c.retry) {
 		return false
 	}
-	if C.audio_open(C.int(c.rate), ChimeChannels) != 0 || C.audio_start() != 0 {
+	if C.audio_open(C.int(c.rate), ChimeChannels) != 0 {
 		if !c.broken {
 			log.Printf("audio: the player would not open at %d Hz; sounds are dropped until"+
 				" it does, trying again every %v", c.rate, openRetry)
 		}
-		c.broken = true
+		c.broken, c.taken = true, 0
 		c.retry = time.Now().Add(openRetry)
 		return false
 	}
-	c.opened, c.taken = true, 0
+	c.opened = true
 	return true
 }
 
@@ -242,9 +242,20 @@ func (c *Chime) rest() {
 	if !c.opened {
 		return
 	}
+	C.audio_start()
+	tail := time.Duration(C.audio_tail_ms()) * time.Millisecond
 	for deadline := time.Now().Add(drainWait); C.audio_pending() > 0 && time.Now().Before(deadline); {
 		if !c.waiting() {
 			break
+		}
+		if tail > 0 && c.mix.sounding() {
+			return
+		}
+	}
+	if tail > 0 {
+		select {
+		case <-c.stop:
+		case <-time.After(tail):
 		}
 	}
 	c.shut()
@@ -267,13 +278,13 @@ func (c *Chime) push(buf []byte) bool {
 			log.Printf("audio: the player was lost at %d Hz: %v; sounds are dropped until"+
 				" it opens again, trying every %v", c.rate, err, openRetry)
 		}
-		c.broken = true
+		c.broken, c.taken = true, 0
 		c.retry = time.Now().Add(openRetry)
 		c.shut()
 		return true
 	}
 	c.taken++
-	if c.broken && c.taken > provenBlocks {
+	if c.broken && c.taken > int(C.audio_proven_blocks()) {
 		log.Printf("audio: the player opened again at %d Hz", c.rate)
 		c.broken = false
 	}
@@ -307,7 +318,8 @@ func (c *Chime) ahead() (Point, error) {
 		return Point{}, errors.New("audio: nothing of ours is playing, so the queue the" +
 			" output reports is somebody else's")
 	}
-	st, err := outputStatus(socketsPath, func() string { return c.output.find(time.Now()) })
+	st, err := outputStatus(socketsPath, int64(C.audio_a2dp_ms()), int64(C.audio_pipe_ms()),
+		func() string { return c.output.find(time.Now()) })
 	if err != nil {
 		return Point{}, err
 	}

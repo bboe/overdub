@@ -20,6 +20,20 @@
   are the only permissive domains, and init may start a service in `adbd`, so
   the shell starts there and runs the binary from `/data`. Each denial is
   logged as `permissive=1` and allowed.
+- On cupcake the daemon has to leave `adbd`. A permissive domain may call
+  anything, but the servers that answer it are not permissive: `audioserver`
+  may not call back into `adbd`, and `system_server` may not write to its pipe.
+  AudioFlinger then refused the track, and `dumpsys audio` answered 0 lines.
+  Both are logged as `permissive=0`, with `tcontext=u:r:adbd:s0`. The policy
+  lets them answer `su`, so the daemon replaces itself through
+  `runcon u:r:su:s0` as it starts. It does so once, and logs a move that did
+  not take.
+- The boot script cannot do this. An update from Home Assistant refuses a
+  release whose boot script is not the Dot's, so a line added there for cupcake
+  would stop that update on every model.
+- `runcon` cannot run the binary itself: `/data` is mounted `nosuid`, where an
+  exec may not change domain, and it fails with `Permission denied`. So it runs
+  `/system/bin/sh`, which then runs the binary in the domain it is already in.
 - `/system` is read-only and verity is off: firebreak's Fire OS 6 unlock turns
   it off. The installer remounts `/` read-write to write the `.rc` file and
   remounts it read-only after. Fire OS 6 mounts system as root, so the remount

@@ -111,4 +111,5 @@ static void mixer_close(void) {
 }
 
 const struct audio_backend audio_mixer = {
-    mixer_load, mixer_open, mixer_write, mixer_start, mixer_pending, mixer_close};
+    mixer_load, mixer_open, mixer_write, mixer_start, mixer_pending, mixer_close, 0, 32,
+    231, 0};

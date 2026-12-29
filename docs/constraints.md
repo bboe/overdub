@@ -20,10 +20,12 @@
 ## cgo and the mixer
 
 - Amazon's mixer is the only way to make a sound that is mixed with Alexa's
-  rather than fighting it. `internal/audio` reaches it through cgo for the
+  rather than fighting it, except on cupcake, where OpenSL ES is. `internal/audio` reaches it through cgo for the
   chime and the Sendspin stream, loading `libmixerAPI.so` with `dlopen`.
 - So the target is `GOOS=android`, and the build needs an NDK. `libmixerAPI.so`
-  is stock on the device.
+  is stock on the device. cupcake lacks it, so the same binary falls back to
+  `libOpenSLES.so`, loaded the same way: linked, it would stop the binary
+  starting on every other model.
 - `chime_android.go` builds only for `android` with cgo. Elsewhere
   `chime_other.go` stands in, so `go vet` and the tests run for linux/arm.
   docs/audio.md says what that stub costs.

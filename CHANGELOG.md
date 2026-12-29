@@ -10,9 +10,9 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A Bluetooth speaker can be paired, connected, disconnected and forgotten from
   Home Assistant, without Amazon's app.
-- Partial support for the Echo Input: the buttons, the sensors and the
-  microphone mute. Sound, volume, voice modes and Alexa commands do not work
-  on it yet.
+- Partial support for the Echo Input: the buttons, the sensors, the
+  microphone mute, the chime, clips and Sendspin. Volume, voice modes and
+  Alexa commands do not work on it yet.
 
 ### Changed
 

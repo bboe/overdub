@@ -17,8 +17,6 @@ const (
 	drainWait  = 250 * time.Millisecond
 	openRetry  = time.Second
 	stuckWaits = 500
-
-	provenBlocks = 32
 )
 
 const (

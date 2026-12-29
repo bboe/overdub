@@ -642,7 +642,9 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 
 	if clips != nil {
 		server.UsePlay(clips.Play, clips.Stop)
-		server.UseSatellite()
+		if lipc {
+			server.UseSatellite()
+		}
 		voice.answer = avs.Answerer{
 			Start: func(ctx context.Context) (avs.Turn, error) {
 				t, err := server.StartTurn(ctx)

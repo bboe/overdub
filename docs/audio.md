@@ -88,6 +88,49 @@ every client into it. Alexa is one of those clients.
 - A stream to the mixer at 44.1 kHz played cleanly on the 48 kHz speaker: the
   mixer converts the rate.
 
+### OpenSL ES, on cupcake
+
+- cupcake has AudioFlinger and no `libmixerAPI.so`, so `audio_android.c` picks
+  `sles_android.c` at the first open. It plays on Android's music stream.
+- `audioserver` owns the PCM there, so the output is found by that process.
+- The queue is 16 blocks of 10 ms, and behind it the track holds 6,144 frames,
+  128 ms, which the queue's own count leaves out. So `audio_pending` is the
+  frames written less `GetPosition`.
+- Over Bluetooth the track holds more, 12,572 frames at 44.1 kHz and 13,706 at
+  48 kHz, about 285 ms, and takes them in larger steps. A queue of 8 blocks
+  then ran empty 30 times in 5 seconds, and speech broke up. 16 blocks did not
+  run empty in 25 seconds under full CPU load, at either rate.
+- `GetPosition` returns to 0 when the queue runs empty, while the track still
+  has sound to play. Counted on from there, one starved stream read 0 ms queued
+  where 200 ms was. So a position that goes back closes the player, and the
+  next write opens another.
+- Started on 1 block, the player could run empty before the second, and the
+  depth then read 20 ms high for as long as it stayed open. So it starts when
+  the queue is full, or when the writer rests with less than that.
+- `rest` waits another 400 ms before it closes the player, because closing
+  drops what the track still holds. Over Bluetooth the last frame was taken
+  between 227 and 331 ms after the queue ran empty. On the jack, the chime's
+  19,200 frames all played with a wait of 100 ms.
+- A sound that starts while the queue still drains joins it. One that starts
+  after waits out the 400 ms: the position has gone back by then, so its first
+  write would reopen the player and cut off the end of the last sound.
+- The position also goes back when its 32-bit frame count wraps, after 24.9
+  hours at 48 kHz. A step back within a minute of that is the wrap, and any
+  other is a queue that ran empty.
+- Measured 2026-12-29 with 8 blocks: depth with the PCM's `delay` read 216 to
+  229 ms in a steady tone and after 9 of 10 forced gaps. After a gap of 0.15
+  seconds it read 232 and 242. No track reported an underrun. 16 blocks add 80
+  ms.
+- The daemon was stopped for half a second in a 20-second Sendspin stream. The
+  stream read 364 ms out of step, was placed again once, and played on.
+- On the jack, AudioFlinger's mixer writes to a pipe, and its fast mixer feeds
+  the PCM from there. Neither `GetPosition` nor the PCM's `delay` counts the
+  pipe. Chirps recorded with one microphone put the Echo Input 92, 98 and 123
+  ms behind a donut, so 120 ms are added. The mixer takes 1,152 frames, 24 ms,
+  at a time, so these readings are marked `Bursty`, as Bluetooth's are. The
+  Echo Input was then 13, 19 and 24 ms behind.
+- Sync over Bluetooth is below, with its 257 ms.
+
 ### The writer
 
 - There is one player per process: the handle and the pool's sizes are C
@@ -114,9 +157,12 @@ every client into it. Alexa is one of those clients.
   at the sample rate, tries the open again every `openRetry` (1 second), and
   logs once each way: `the player would not open at ... Hz` or `the player was
   lost at ... Hz`, then `the player opened again`.
-- `the player opened again` waits for 32 blocks, 320 ms, to be taken. A new
-  player's empty queue takes 80 ms whether or not anything drains it, so a
-  mixer that never drains would otherwise log 2 lines every 2 seconds.
+- `the player opened again` waits for 32 blocks, 320 ms, to be taken since the
+  last failure. A new player takes 80 ms whether or not anything drains it, so
+  one that never drains would otherwise log 2 lines every 2 seconds. On cupcake
+  a new player takes up to 446 ms, its queue and its track over Bluetooth, so
+  there it waits for 48. The chime is 40 blocks at most, so the count runs on
+  from one sound to the next.
 - The writer stops when nothing plays, and the output reaches standby on its
   own. Writing silence would hold the amp awake for the life of the daemon.
 - `chime_android.go` and the C beside it need `GOOS=android` and an NDK, so no
@@ -255,7 +301,7 @@ empty.
   always exactly **-3,056**; the variation is in the HAL's delay.
 - The HAL's `delay` holds 2,768 to 3,072 frames: 58 to 64 ms.
 - The HAL's `delay` counts 48 kHz frames whatever the stream's rate, and
-  `a2dpDelay` is kept in the same frames. `point` converts both into the
+  the Bluetooth delay is kept in the same frames. `point` converts both into the
   player's frames. Unconverted, a 44.1 kHz stream is placed about 5 ms off on
   the speaker and 20 ms off over Bluetooth.
 
@@ -340,8 +386,8 @@ one at a time, as there is one player.
   status.
 - The socket is checked before the PCM. A sound mirrored to the speaker can
   leave the PCM running while ours goes over the air.
-- The depth over Bluetooth is our queue plus `a2dpDelay`, 231 ms, measured with
-  a JBL Go 3 and one microphone at about an equal distance from both players:
+- The depth over Bluetooth is our queue plus 231 ms, measured with a JBL Go 3
+  and one microphone at about an equal distance from both players:
   - With 407, a donut played 185, 199 and 202 ms before a second Echo, one 13
     to 24 ms behind a donut on its own speaker. With 231 it was 16, 21 and 23
     ms before, so in step with its own speaker.
@@ -351,7 +397,13 @@ one at a time, as there is one player.
   move to Amazon's mixer.
 - radar is not measured. The 3 models share `libmixerAPI.so`, but each has its
   own `mixer` and Bluetooth stack.
-- That figure belongs to one speaker model: a speaker's own buffer is part of
+- On cupcake it is 257 ms. The count there holds the track as well, about 285
+  ms over Bluetooth against 128 on the jack. With 407 it played early on the
+  same JBL Go 3: a donut on its own speaker sounded in step with it when set
+  150 ms early. With 257, by microphone, it was 2, 14 and 37 ms early in 3
+  starts. Within a start each speaker held to 0.2 ms, so what is left comes
+  from the start.
+- Each figure belongs to one speaker model: a speaker's own buffer is part of
   it. The output delay can only make another one earlier, and it applies on
   every route.
 - The mixer pulls the A2DP output about every 66 ms, irregularly: 4 to 5, 7,
@@ -383,6 +435,10 @@ one at a time, as there is one player.
 - A change of output drops the mapping and any readings toward one, and the
   next 5 readings anchor it again, without the 100 ms settle a new stream
   waits. The depth moves by about 170 ms.
+- A reading names its output as well as its bursts. On cupcake the jack is
+  `Bursty` too, so a change seen in the bursts alone went unseen there. The
+  average then walked the difference in, and a speaker connected during a song
+  was heard out of step with a donut.
 - **Within one stream, switching back to the speaker is not handled.** The
   speaker's output had been idle, and the re-anchor read 82 ms against a warm
   141. The mapping was then placed again 3 times in 15 seconds, and the stream

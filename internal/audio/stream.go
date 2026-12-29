@@ -121,6 +121,7 @@ type Stream struct {
 	ref         int64
 	candidates  []time.Time
 	bursty      bool
+	bluetooth   bool
 	slipMean    time.Duration
 	firstSum    time.Duration
 	firstTaken  int
@@ -467,11 +468,11 @@ func (s *Stream) place(p Point) (depth, slip time.Duration, again bool) {
 	s.unread = 0
 
 	due := p.At.Add(frameTime(s.rate, p.Ahead))
-	if p.Bursty != s.bursty {
+	if p.Bursty != s.bursty || p.Bluetooth != s.bluetooth {
 		s.anchored, s.candidates, s.outside = false, nil, 0
 		s.unease()
 	}
-	s.bursty = p.Bursty
+	s.bursty, s.bluetooth = p.Bursty, p.Bluetooth
 	if !s.anchored {
 		if len(s.candidates) == 0 {
 			s.ref = s.index

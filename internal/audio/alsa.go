@@ -14,6 +14,7 @@ import (
 const (
 	statusGlob   = "/proc/asound/card*/pcm*p/sub0/status"
 	mixerExe     = "/system/bin/mixer"
+	flingerExe   = "/system/bin/audioserver"
 	procRoot     = "/proc"
 	outputRescan = 100 * time.Millisecond
 	ownerRescan  = 5 * time.Second
@@ -23,7 +24,6 @@ const (
 	socketsPath    = "/proc/net/unix"
 	a2dpDataSocket = "@/data/misc/bluedroid/.a2dp_data"
 	socketLinked   = "03"
-	a2dpDelay      = 231 * ChimeRate / 1000
 	BluetoothRate  = 44100
 )
 
@@ -32,6 +32,8 @@ type pcmStatus struct {
 	Delay  int64
 	Owner  int
 	bursty bool
+
+	bluetooth bool
 }
 
 func (s pcmStatus) running() bool { return s.State == "RUNNING" }
@@ -95,7 +97,14 @@ type outputFinder struct {
 }
 
 func newOutputFinder() *outputFinder {
-	return &outputFinder{glob: statusGlob, exe: mixerExe, proc: procRoot}
+	return &outputFinder{glob: statusGlob, exe: outputOwner(mixerExe), proc: procRoot}
+}
+
+func outputOwner(mixer string) string {
+	if _, err := os.Stat(mixer); err != nil {
+		return flingerExe
+	}
+	return mixer
 }
 
 func (f *outputFinder) find(now time.Time) string {
@@ -171,15 +180,20 @@ func outputRate(sockets string) int {
 	return ChimeRate
 }
 
-func outputStatus(sockets string, status func() string) (pcmStatus, error) {
+func outputStatus(sockets string, a2dpMS, pipeMS int64, status func() string) (pcmStatus, error) {
 	if overBluetooth(sockets) {
-		return pcmStatus{State: "RUNNING", Delay: a2dpDelay, bursty: true}, nil
+		return pcmStatus{State: "RUNNING", Delay: a2dpMS * ChimeRate / 1000, bursty: true, bluetooth: true}, nil
 	}
 	path := status()
 	if path == "" {
 		return pcmStatus{}, errors.New("audio: no playback device the mixer owns is running")
 	}
-	return readStatus(path)
+	st, err := readStatus(path)
+	if err == nil && pipeMS > 0 && st.Delay >= 0 {
+		st.Delay += pipeMS * ChimeRate / 1000
+		st.bursty = true
+	}
+	return st, err
 }
 
 const aheadCeiling = ChimeRate
@@ -188,6 +202,8 @@ type Point struct {
 	Ahead  int64
 	At     time.Time
 	Bursty bool
+
+	Bluetooth bool
 }
 
 func point(pending int64, st pcmStatus, at time.Time, rate int) (Point, error) {
@@ -206,7 +222,7 @@ func point(pending int64, st pcmStatus, at time.Time, rate int) (Point, error) {
 	if st.Delay <= aheadCeiling {
 		ahead := pending + st.Delay*int64(rate)/ChimeRate
 		if ahead >= 0 && ahead <= int64(rate)*aheadCeiling/ChimeRate {
-			return Point{Ahead: ahead, At: at, Bursty: st.bursty}, nil
+			return Point{Ahead: ahead, At: at, Bursty: st.bursty, Bluetooth: st.bluetooth}, nil
 		}
 	}
 	return Point{}, fmt.Errorf("audio: the player claims to hold %d frames at %d Hz and the"+
