@@ -34,6 +34,7 @@ type Chime struct {
 	clip   atomic.Uint64
 	opened bool
 	broken bool
+	taken  int
 	retry  time.Time
 }
 
@@ -224,11 +225,7 @@ func (c *Chime) wake() bool {
 		c.retry = time.Now().Add(openRetry)
 		return false
 	}
-	if c.broken {
-		log.Printf("audio: the player opened again at %d Hz", c.rate)
-		c.broken = false
-	}
-	c.opened = true
+	c.opened, c.taken = true, 0
 	return true
 }
 
@@ -262,14 +259,25 @@ func (c *Chime) shut() {
 
 func (c *Chime) push(buf []byte) bool {
 	err := writeAll(buf, writeChunk, c.waiting)
-	if err == nil {
+	if errors.Is(err, errStopping) {
+		return false
+	}
+	if err != nil {
+		if !c.broken {
+			log.Printf("audio: the player was lost at %d Hz: %v; sounds are dropped until"+
+				" it opens again, trying every %v", c.rate, err, openRetry)
+		}
+		c.broken = true
+		c.retry = time.Now().Add(openRetry)
+		c.shut()
 		return true
 	}
-	if !errors.Is(err, errStopping) {
-		log.Printf("audio: the writer stopped: %v; the Dot is silent until the daemon"+
-			" restarts", err)
+	c.taken++
+	if c.broken && c.taken > provenBlocks {
+		log.Printf("audio: the player opened again at %d Hz", c.rate)
+		c.broken = false
 	}
-	return false
+	return true
 }
 
 func writeChunk(buf []byte) (int, error) {

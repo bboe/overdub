@@ -11,6 +11,11 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The installer stops before it changes anything on a device that is not a
   supported Echo.
 
+### Fixed
+
+- The chime, clips and Sendspin work again after Amazon's sound mixer restarts.
+  They stayed silent until the daemon restarted.
+
 ## [0.5.2] - 2026-12-28
 
 ### Fixed

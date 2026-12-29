@@ -106,14 +106,17 @@ every client into it. Alexa is one of those clients.
   draining reaches that.
 - The writer loops over short writes, because the Go block (10 ms) and the C
   chunk (5 ms) are sized separately.
-- Any failed write stops the writer, and it logs once: `the writer stopped:
-  ...; the Dot is silent until the daemon restarts`.
-- A player that will not open does not stop it. The player now opens for every
-  sound, so a mixer restarting while the Dot is idle would otherwise silence
-  every later sound while each reported success. The writer drops blocks at the
-  sample rate, tries the open again every `openRetry` (1 second), and logs once
-  each way: `the player would not open at ... Hz; sounds are dropped until it
-  does`, then `the player opened again`.
+- A failed write closes the player, and the writer opens another. It used to
+  stop. On donut, the mixer was killed during a stream: init had a new one up
+  within 2 seconds, and Alexa recovered, but every later sound of ours was
+  dropped until the daemon restarted.
+- A player that will not open does not stop the writer either. It drops blocks
+  at the sample rate, tries the open again every `openRetry` (1 second), and
+  logs once each way: `the player would not open at ... Hz` or `the player was
+  lost at ... Hz`, then `the player opened again`.
+- `the player opened again` waits for 32 blocks, 320 ms, to be taken. A new
+  player's empty queue takes 80 ms whether or not anything drains it, so a
+  mixer that never drains would otherwise log 2 lines every 2 seconds.
 - The writer stops when nothing plays, and the output reaches standby on its
   own. Writing silence would hold the amp awake for the life of the daemon.
 - `chime_android.go` and `audio_android.c` need `GOOS=android` and an NDK, so
