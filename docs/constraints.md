@@ -32,6 +32,13 @@
 - `internal/opus` decodes Alexa's uploads the same way, loading the device's
   `libopus.so` with `dlopen`, so no Opus library enters the tree. Its stub is
   `decode_other.go`. docs/voice.md has the format.
+- On the Echo Input the Alexa credential is wrapped under an Android keystore
+  key released only to the account app's uid. The daemon embeds
+  `internal/device/keyunwrap.jar`, a committed build artifact of
+  `deploy/keyunwrap/KeyUnwrap.java`, and runs it through `app_process` as that
+  uid to unwrap the key. The jar uses only `java.security` and `javax.crypto`,
+  so it needs no `android.jar`; `deploy/keyunwrap/build.sh` rebuilds it.
+  docs/command.md has the store and the format.
 
 ## Flags and settings
 

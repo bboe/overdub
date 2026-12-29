@@ -62,6 +62,7 @@ FIRE_OS_5_LEFTOVERS = (
 HYBRID_UID = 5001
 INIT = "/system/etc/init/overdub.rc"
 KEY = "/data/local/bin/.overdub-noise-key"
+KEYUNWRAP = "/data/local/.overdub-keyunwrap.jar"
 KEY_SHAPE = re.compile(r"[A-Za-z0-9+/]{43}=")
 LABEL = 14
 INDENT = " " * (LABEL + 4)
@@ -118,6 +119,7 @@ SWEPT = [
     ADB_COPY,
     APPLIED,
     VOICEID,
+    KEYUNWRAP,
     *VOICECAS,
     STAGE,
     LOG,
@@ -1232,6 +1234,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         f" {SENDLAST}.new-* {ADB_KEYS} {ADB_COPY} {APPLIED} {VOICEID}\n"
         f"rm -rf {STAGE}\n"
         "rm -f /data/local/tmp/overdub /data/local/tmp/s.sh /data/local/tmp/overdub.rc"
+        f" {KEYUNWRAP}"
     )
 
     if pid:

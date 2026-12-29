@@ -30,6 +30,9 @@ func RegistrationReadBudget() time.Duration {
 }
 
 func AlexaToken() (string, error) {
+	if IsAndroid() {
+		return androidAlexaToken()
+	}
 	value, found, err := mapValue(mapTokenKey)
 	if err != nil {
 		return "", err
@@ -103,6 +106,46 @@ func hotJournal(path string) bool {
 	head := make([]byte, len(journalMagic))
 	n, _ := io.ReadFull(f, head)
 	return n == len(head) && bytes.Equal(head, journalMagic)
+}
+
+func lookupRow(db []byte, table string, valCol int, want map[int]string) (value []byte, found bool, err error) {
+	err = eachRow(db, table, valCol, want, func(got []byte) bool {
+		value, found = got, true
+		return true
+	})
+	return value, found, err
+}
+
+func eachRow(db []byte, table string, valCol int, want map[int]string, visit func(value []byte) (stop bool)) error {
+	if len(db) == 0 {
+		return nil
+	}
+	f, err := openSQLite(db)
+	if err != nil {
+		return err
+	}
+	root, err := f.tableRoot(table)
+	if err != nil || root == 0 {
+		return err
+	}
+	return f.walk(root, func(rec []byte) (bool, error) {
+		cols, err := record(rec)
+		if err != nil {
+			return false, err
+		}
+		if len(cols) <= valCol {
+			return false, nil
+		}
+		for col, text := range want {
+			if col >= len(cols) {
+				return false, nil
+			}
+			if got, ok := cols[col].text(); !ok || got != text {
+				return false, nil
+			}
+		}
+		return visit(append([]byte(nil), cols[valCol].data...)), nil
+	})
 }
 
 func sqliteLookup(db []byte, table, key string) (value []byte, found bool, err error) {

@@ -642,7 +642,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 			device.AwaitVolume(volumeWait)
 			holdKeysIfMuted()
 		}()
-	} else {
+	} else if !android {
 		log.Printf("this %s has no LIPC, so alexa commands are not offered", deviceModel)
 	}
 	if lipc || android {
@@ -674,7 +674,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	}
 
 	switch {
-	case !lipc:
+	case !lipc && !android:
 	case commandReady(device.AlexaRegistered()):
 		server.UseCommand(alexa.NewClient().Send)
 	default:

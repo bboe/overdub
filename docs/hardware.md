@@ -33,8 +33,9 @@ cupcake, the Echo Input, `ro.product.model` `AEOCK`:
   It has no LIPC, PuffinApp, `acebuttond` or `libmixerAPI.so`. So the version
   name does not say which stack an Echo runs. The daemon asks whether
   `/system/bin/lipc-get-prop` exists.
-- Without LIPC the daemon does not offer the Alexa command. The voice modes
-  reach Alexa another way: docs/voice.md, "The session on cupcake".
+- Without LIPC the voice modes reach Alexa another way: docs/voice.md, "The
+  session on cupcake". The Alexa command reads the credential from the
+  encrypted v2 store: docs/command.md, "The credential on the Echo Input".
 - `/system/bin/app_process` tells the daemon and the boot script that they run
   on Android. The volume, the route, the Bluetooth speaker and the registration
   then come from `dumpsys`, docs/api.md, and sound goes through OpenSL ES,

@@ -10,9 +10,11 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A Bluetooth speaker can be paired, connected, disconnected and forgotten from
   Home Assistant, without Amazon's app.
-- Partial support for the Echo Input: the buttons, the sensors, the
-  microphone mute, the volume, the chime, clips, Sendspin and the voice modes.
-  Alexa commands do not work on it yet.
+- Support for the Echo Input, codename cupcake: the buttons, the sensors, the
+  microphone mute, the volume, the chime, clips, Sendspin, the voice modes and
+  Alexa commands, but not the Bluetooth controls. It has no LIPC, so the relay
+  reaches Alexa through the `persist.amazon.scl.host` setting and the
+  credential is read from the encrypted v2 store with a keystore helper.
 
 ### Changed
 

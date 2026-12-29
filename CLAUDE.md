@@ -3,8 +3,8 @@
 A single Go binary that takes over the action button on an Echo on Fire OS 6,
 unlocked by firebreak -- the Echo Dot (2nd Generation), biscuit; the Echo (2nd
 Generation), radar; the Echo Dot (3rd Generation), donut; the Echo Input,
-cupcake, in part -- and presents it to Home Assistant as an ESPHome device. It runs on the Echo itself, as root,
-alongside stock Alexa.
+cupcake -- and presents it to Home Assistant as an ESPHome device. It runs on
+the Echo itself, as root, alongside stock Alexa.
 
 `README.md` has the basics, the install steps and the videos; `docs/usage.md`
 says how to use it. This file and the rest of `docs/` say why, and most of it

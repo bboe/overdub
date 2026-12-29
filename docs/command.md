@@ -1,8 +1,9 @@
 # Running a command as though it were spoken
 
-`internal/alexa/command.go`, `internal/device/mapdb.go`, and the text entity
-and user service in `internal/esphome`. Off only while the Dot is registered
-to no Amazon account; then the entity is never advertised.
+`internal/alexa/command.go`, `internal/device/mapdb.go`,
+`internal/device/androidtoken.go` with the embedded `keyunwrap.jar`, and the
+text entity and user service in `internal/esphome`. Off only while the Dot is
+registered to no Amazon account; then the entity is never advertised.
 
 ## Why the cloud, when the Dot is right here
 
@@ -54,9 +55,10 @@ Measured 2026-11-14 from the Dot, with its own identity.
   the daemon is root. biscuit, radar and donut all hold it there.
 - Fire OS 5 kept it encrypted in MAP's Android store, and only MAP's own uid
   could decrypt it. That is what `MapDump.java` was for: a jar run through
-  `app_process` as uid 32051. Fire OS 6 has neither `app_process` nor that
-  store, so the jar, its build, `/data/local/map` and the `su` lookup are
-  gone.
+  `app_process` as uid 32051. biscuit, radar and donut have neither that
+  `app_process` nor that store, so the jar, its build, `/data/local/map` and
+  the `su` lookup are gone. The Echo Input keeps it encrypted; its own path is
+  below.
 - `internal/device/mapdb.go` reads the file itself: the header, the table's
   root page out of `sqlite_master`, the interior and leaf pages under it, and
   the overflow chain of any value longer than a page holds. The store is
@@ -95,6 +97,47 @@ Measured 2026-11-14 from the Dot, with its own identity.
   can answer 200 with a sign-in page or an empty device list, and both count.
 - The token never reaches the log. Error bodies that could carry it are
   withheld, and the cookies it buys are struck out of every error reported.
+
+## The credential on the Echo Input
+
+- The Echo Input is Fire OS 6 but keeps the account like Fire OS 5: encrypted
+  in MAP's store, now the v2 one at
+  `/data/data/com.amazon.imp/databases/map_data_storage_v2.db`, owned by the
+  account app `com.amazon.imp`. It does have `app_process`, so the credential
+  is reachable the way the clear file is not.
+- Two rows matter, found by the same page reader through `lookupRow`, which
+  takes the column positions to match and to read because these tables are not the
+  `(key, value)` pair `map.db` is. `encryption_data.key_encryption_secret` is
+  the data key, `AES-ECB+` then base64 of 256 bytes. `account_data`'s
+  `...refresh_token` is a 384-byte blob: a 16-byte IV then AES-128-CBC
+  ciphertext.
+- `account_data` is keyed by account and name together, and `accounts` lists the
+  accounts. So the token is read for the listed account that has one, and 2 of
+  them are an error: nothing in the store says which is current. Whether a
+  deregistration removes the old account's rows has not been measured.
+- The data key is wrapped under an RSA key in the Android keystore, alias
+  `IDENTITY_V2_STORAGE_KEYSTORE_ALIAS`, released only to the account app's uid.
+  So one keystore call must run as that uid. `keyunwrap.jar`, embedded in the
+  daemon and staged at `/data/local/.overdub-keyunwrap.jar`, does only
+  that: it RSA-OAEP decrypts the wrapped key and writes the AES key to stdout.
+  overdub does the AES-CBC decrypt itself, so the token is assembled in the
+  daemon, never in the helper.
+- The helper loads no MAP class. It installs the keystore provider and calls
+  `ActivityThread.systemMain()` for the application context API 25 wants, then
+  uses only `java.security` and `javax.crypto`. Nothing here breaks when
+  Amazon renames an obfuscated class, and `KeyUnwrap.java` needs no
+  `android.jar` to build. `deploy/keyunwrap/build.sh` rebuilds the jar.
+- The daemon runs the helper through `app_process` with its uid dropped to the
+  account app's, read from its data directory's owner, not hardcoded. The
+  staged jar is `0644` in `/data/local`, which is `0751` and root's: that uid can
+  reach it, and only root can replace it. `/data/local/tmp` belongs to `shell`,
+  and the daemon's own `/data/local/bin` is `0700`. The jar is written only when
+  it differs, not once a command. `dalvikvm` cannot stand in:
+  it has no binder, so the keystore is unreachable from it.
+- The AES unpad checks PKCS#7, and the command path checks the token's shape,
+  so a wrong key is caught before the value is posted to Amazon, as on the
+  clear path. Everything after,
+  the exchange and `behaviors/preview`, is the same.
 
 ## What the token buys
 
@@ -183,7 +226,8 @@ Measured 2026-11-14 on overdub-test, one command per variant.
   docs/api.md has the tick.
 - Fire OS 5 read `dumpsys account`. Fire OS 6 has no account service: the
   call answers `Can't find service: account`, so on it the old reading was
-  never taken and the sensor stayed unknown.
+  never taken and the sensor stayed unknown. The Echo Input is the exception:
+  it has the service, and its registration is read there, as docs/api.md says.
 - `commandReady` fails open on the reading. "Not registered" hides the box; a
   reading that could not be taken does not. That is the one case where the box
   is offered and still fails, and the failure names the store.
