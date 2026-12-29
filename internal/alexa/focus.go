@@ -21,7 +21,12 @@ const (
 	acquireMark = "FocusManager:acquireChannel:channelName="
 	releaseMark = "FocusManager:releaseChannel:channelName="
 	speechMark  = "SpeechSynthesizerState="
-	tagMark     = " PuffinApp: "
+	yieldMark   = "SpeechMediaPlayer:releaseForegroundFocus"
+	dialogMark  = "DialogUXStateAggregator:executeSetState:"
+	dialogIdle  = ",to=IDLE,"
+	dialogMoved = ",validTransition=true"
+	puffinTag   = "PuffinApp"
+	galactusTag = "GALACTUS"
 
 	musicChannel = "Content"
 	speech       = "SpeechSynthesizer"
@@ -30,7 +35,7 @@ const (
 
 func focusArgv(from time.Time) []string {
 	since := fmt.Sprintf("%d.%03d", from.Unix(), from.Nanosecond()/int(time.Millisecond))
-	return []string{"/system/bin/logcat", "-T", since, "-v", "threadtime", "-s", "PuffinApp"}
+	return []string{"/system/bin/logcat", "-T", since, "-v", "threadtime", "-s", puffinTag, galactusTag}
 }
 
 type focusHolder struct {
@@ -51,6 +56,7 @@ type FocusWatcher struct {
 	music   bool
 	sound   string
 	pid     string
+	yielded bool
 	now     func() time.Time
 	alive   func(pid string) bool
 }
@@ -87,13 +93,17 @@ func (w *FocusWatcher) line(line string) {
 		case was == "":
 			w.change(func() { w.pid = pid })
 		case !w.running(was):
-			log.Printf("focus watcher: PuffinApp is pid %s now, and %s is gone, so every"+
+			log.Printf("focus watcher: Alexa is pid %s now, and %s is gone, so every"+
 				" channel the old one held is released", pid, was)
 			w.change(func() {
-				clear(w.holders)
+				w.forget()
 				w.pid = pid
 			})
 		}
+	}
+	if strings.Contains(line, " "+galactusTag+": ") {
+		w.galactus(line)
+		return
 	}
 	if i := strings.Index(line, acquireMark); i >= 0 {
 		channel, rest, _ := strings.Cut(line[i+len(acquireMark):], ",")
@@ -117,6 +127,42 @@ func (w *FocusWatcher) line(line string) {
 	}
 }
 
+func (w *FocusWatcher) galactus(line string) {
+	if i := strings.Index(line, acquireMark); i >= 0 {
+		channel, rest, _ := strings.Cut(line[i+len(acquireMark):], ",")
+		iface, _ := strings.CutPrefix(strings.TrimSpace(rest), interfaceKey)
+		iface, _, _ = strings.Cut(iface, ",")
+		if channel == "Dialog" && iface == speech {
+			w.yield(false)
+		}
+		w.acquire(channel, galactusHolder(channel, iface == speech), iface)
+		return
+	}
+	if i := strings.Index(line, releaseMark); i >= 0 {
+		channel, _, _ := strings.Cut(line[i+len(releaseMark):], ",")
+		channel = strings.TrimSpace(channel)
+		hers := channel == "Dialog" && w.yield(false)
+		w.release(channel, galactusHolder(channel, hers))
+		return
+	}
+	if strings.Contains(line, yieldMark) {
+		w.yield(true)
+		return
+	}
+	if strings.Contains(line, dialogMark) && strings.Contains(line, dialogIdle) &&
+		strings.Contains(line, dialogMoved) {
+		w.yield(false)
+		w.release("Dialog", speech)
+	}
+}
+
+func galactusHolder(channel string, speaking bool) string {
+	if channel == "Dialog" && speaking {
+		return speech
+	}
+	return ""
+}
+
 func (w *FocusWatcher) running(pid string) bool {
 	if w.alive != nil {
 		return w.alive(pid)
@@ -126,7 +172,10 @@ func (w *FocusWatcher) running(pid string) bool {
 }
 
 func pidOf(line string) string {
-	i := strings.Index(line, tagMark)
+	i := strings.Index(line, " "+puffinTag+": ")
+	if i < 0 {
+		i = strings.Index(line, " "+galactusTag+": ")
+	}
 	if i < 0 {
 		return ""
 	}
@@ -199,10 +248,10 @@ func (w *FocusWatcher) expire() {
 		held := 0
 		w.change(func() {
 			held = len(w.holders)
-			clear(w.holders)
+			w.forget()
 			w.pid = ""
 		})
-		log.Printf("focus watcher: PuffinApp %s is gone, so the %d channels it held are"+
+		log.Printf("focus watcher: Alexa %s is gone, so the %d channels it held are"+
 			" released", pid, held)
 		return
 	}
@@ -224,9 +273,19 @@ func (w *FocusWatcher) expire() {
 }
 
 func (w *FocusWatcher) reset() {
-	w.change(func() {
-		clear(w.holders)
-	})
+	w.change(w.forget)
+}
+
+func (w *FocusWatcher) forget() {
+	clear(w.holders)
+	w.yielded = false
+}
+
+func (w *FocusWatcher) yield(on bool) (was bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	was, w.yielded = w.yielded, on
+	return was
 }
 
 func (w *FocusWatcher) change(mutate func()) {

@@ -525,6 +525,22 @@ I/PuffinApp( 1003): [e:5f] FocusManager:releaseChannel:channelName=Dialog
   back on its own: `e:5e` for the recognizer, `e:5f` for her speech and `e:69`
   for alerts, in every turn seen. So a release counts only from the executor
   that holds the channel.
+- On cupcake the same lines come under the tag `GALACTUS` with no bracket, so
+  nothing says who gave a channel up. In a turn with a reply her speech took
+  `Dialog` over, and the recognizer's release came 34 ms later. Counted as
+  hers, it put the music back up for the whole reply.
+- Her speech logs `SpeechMediaPlayer:releaseForegroundFocus` just before its
+  own release, and the recognizer does not. So a release after that line is
+  hers, and any other is not. A new question can take `Dialog` between the 2
+  lines, so the recognizer taking it does not end the wait. The dialog going idle,
+  `DialogUXStateAggregator:executeSetState` with `to=IDLE` and
+  `validTransition=true`, ends her hold too, if no such release is seen. In 2
+  replies it came 10 ms before her release and 4 ms after.
+- Only `Dialog` is told apart that way. On `Content` a release from a player
+  she has left would read as her music stopping, and Sendspin would play over
+  the next one. No such handover has been measured.
+- cupcake logs no `SpeechSynthesizerState`, so nothing renews her hold there:
+  a reply longer than 15 minutes loses its duck.
 - A typed command takes `Dialog` too. A timer ringing takes `Alert`, and
   "stop" opened a recognizer turn on `Dialog` while it rang.
 

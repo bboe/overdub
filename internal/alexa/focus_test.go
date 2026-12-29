@@ -226,6 +226,10 @@ func TestTheFollowerStartsAtTheMomentItIsStarted(t *testing.T) {
 			" newest line, and a channel taken in it may have been released while logcat"+
 			" was down", argv)
 	}
+	if !strings.HasSuffix(argv, "-s PuffinApp GALACTUS") {
+		t.Errorf("logcat runs as %q, want the tag of each Alexa: without hers, the music"+
+			" never ducks on that Echo", argv)
+	}
 	if !strings.Contains(argv, "-v threadtime") {
 		t.Errorf("logcat runs as %q, want threadtime: it prints the process id apart from"+
 			" the thread's", argv)
@@ -519,5 +523,93 @@ func TestAnEarconIsNotSound(t *testing.T) {
 		"11-15 16:56:35.774  1028 11283 I PuffinApp: [e:b] FocusManager:releaseChannel:channelName=Earcon"))
 	if got := l.sounding(); len(got) != 0 {
 		t.Errorf("an earcon reported %q", got)
+	}
+}
+
+func TestTheAndroidAlexasLinesNameNoExecutor(t *testing.T) {
+	w, l := focusWatcher()
+	const prefix = "12-29 17:11:23.023  1185  3237 I GALACTUS: FocusManager:"
+	w.line(prefix + "acquireChannel:channelName=Dialog,interface=SpeechRecognizer")
+	if got := l.last(); got != duckPercent {
+		t.Errorf("listening left the music at %d%%, want %d%%", got, duckPercent)
+	}
+	w.line(prefix + "releaseChannel:channelName=Dialog")
+	if got := l.last(); got != fullPercent {
+		t.Errorf("the release left the music at %d%%, want %d%%", got, fullPercent)
+	}
+	w.line(prefix + "acquireChannel:channelName=Dialog,interface=SpeechSynthesizer")
+	if got := l.sounding(); !slices.Equal(got, []string{"dialog"}) {
+		t.Errorf("her reply was named %q, want dialog", got)
+	}
+}
+
+func TestTheAndroidAlexaKeepsTheMusicDownWhileSheAnswers(t *testing.T) {
+	const (
+		tag       = "12-29 19:18:21.341  1669  1801 I GALACTUS: "
+		listen    = tag + "FocusManager:acquireChannel:channelName=Dialog,interface=SpeechRecognizer"
+		speak     = tag + "FocusManager:acquireChannel:channelName=Dialog,interface=SpeechSynthesizer"
+		letGo     = tag + "FocusManager:releaseChannel:channelName=Dialog"
+		alertGo   = tag + "FocusManager:releaseChannel:channelName=Alert"
+		yield     = tag + "SpeechMediaPlayer:releaseForegroundFocus:forced=false"
+		uxPrefix  = tag + "DialogUXStateAggregator:executeSetState:internalState=currentState=SPEAKING,smpState=IDLE,from=SPEAKING"
+		uxIdle    = uxPrefix + ",to=IDLE,origin=IDLE_EVALUATION_TIMER,validTransition=true"
+		uxRefused = uxPrefix + ",to=IDLE,origin=IDLE_EVALUATION_TIMER,validTransition=false"
+		uxSpeaker = uxPrefix + ",to=SPEAKING,origin=DIRECT,validTransition=false"
+	)
+	for _, step := range []struct {
+		name  string
+		lines []string
+		want  int
+	}{
+		{"the recognizer lets go under her reply", []string{listen, speak, letGo}, duckPercent},
+		{"a second reply is queued behind the first", []string{listen, speak, letGo, uxSpeaker}, duckPercent},
+		{"her reply lets go", []string{listen, speak, letGo, yield, letGo}, fullPercent},
+		{"the dialog goes idle and no release is seen", []string{listen, speak, letGo, uxIdle}, fullPercent},
+		{"a move to idle is refused", []string{listen, speak, letGo, uxRefused}, duckPercent},
+		{"a second reply takes over from one that yielded", []string{speak, yield, speak, letGo}, duckPercent},
+		{"another channel is let go between her last 2 lines", []string{listen, speak, letGo, yield, alertGo, letGo}, fullPercent},
+		{"a new question cuts her reply off", []string{listen, speak, letGo, listen, yield, letGo}, duckPercent},
+		{"a new question lands between her last 2 lines", []string{listen, speak, letGo, yield, listen, letGo}, duckPercent},
+		{"and then ends with no reply", []string{listen, speak, letGo, yield, listen, letGo, letGo}, fullPercent},
+		{"a question after a release that never came", []string{listen, speak, letGo, yield, uxIdle, listen, letGo}, fullPercent},
+		{"that question ends with no reply", []string{listen, speak, letGo, listen, yield, letGo, letGo}, fullPercent},
+	} {
+		w, l := focusWatcher()
+		for _, line := range step.lines {
+			w.line(line)
+		}
+		if got := l.last(); got != step.want {
+			t.Errorf("%s: the music is at %d%%, want %d%%", step.name, got, step.want)
+		}
+	}
+}
+
+func TestAnAndroidAlexaThatGoesTakesHerYieldWithHer(t *testing.T) {
+	const (
+		first  = "12-29 19:18:21.341  1669  1801 I GALACTUS: "
+		second = "12-29 19:19:21.341  2044  2101 I GALACTUS: "
+		listen = "FocusManager:acquireChannel:channelName=Dialog,interface=SpeechRecognizer"
+		speak  = "FocusManager:acquireChannel:channelName=Dialog,interface=SpeechSynthesizer"
+		letGo  = "FocusManager:releaseChannel:channelName=Dialog"
+		yield  = "SpeechMediaPlayer:releaseForegroundFocus:forced=false"
+	)
+	for name, tt := range map[string]struct {
+		gone func(w *FocusWatcher)
+		tag  string
+	}{
+		"logcat restarted":  {(*FocusWatcher).reset, first},
+		"she restarted":     {func(w *FocusWatcher) { w.alive = func(string) bool { return false } }, second},
+		"the sweep saw her": {func(w *FocusWatcher) { w.alive = func(string) bool { return false }; w.expire() }, second},
+	} {
+		w, l := focusWatcher()
+		w.alive = func(string) bool { return true }
+		w.line(first + speak)
+		w.line(first + yield)
+		tt.gone(w)
+		w.line(tt.tag + listen)
+		w.line(tt.tag + letGo)
+		if got := l.last(); got != fullPercent {
+			t.Errorf("%s: a question with no reply left the music at %d%%, want %d%%", name, got, fullPercent)
+		}
 	}
 }
