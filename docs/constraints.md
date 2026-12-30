@@ -43,6 +43,12 @@
   from `deploy/btspeaker/BtSpeaker.java`, which pairs a Bluetooth speaker on the
   Echo Input. It reaches Android's classes by reflection, so it needs no
   `android.jar` either. docs/api.md has what it answers.
+- `deploy/check-jars.sh` rebuilds both jars and fails when either differs from
+  the committed copy. CI and the release job run it with JDK 17 and build-tools
+  34.0.0, so a released binary embeds only what the Java source builds. Build a
+  jar with the same versions before committing it: macOS and Linux then give the
+  same bytes.
+  It deletes the jars first, so one that no build script makes fails too.
 
 ## Flags and settings
 

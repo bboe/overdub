@@ -45,6 +45,9 @@ jobs:
       # get a second run natively.
       - run: go test -race ./internal/alexa/ ./internal/audio/ ./internal/avs/ ./internal/clip/ ./internal/device/ ./internal/esphome/ ./internal/flacread/ ./internal/mdns/ ./internal/opus/ ./internal/sendspin/ ./internal/untrustedlog/ ./internal/update/
 
+      - name: The committed jars match their source
+        run: PATH="$JAVA_HOME_17_X64/bin:$PATH" D8_JAR="$ANDROID_HOME/build-tools/34.0.0/lib/d8.jar" deploy/check-jars.sh
+
       # build.sh is the only supported build, and it is cgo against the mixer, so
       # CI needs the NDK to build what ships rather than something adjacent to
       # it. The runner image already carries one; this only says where.
@@ -191,6 +194,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
+
+      - name: The committed jars match their source
+        run: PATH="$JAVA_HOME_17_X64/bin:$PATH" D8_JAR="$ANDROID_HOME/build-tools/34.0.0/lib/d8.jar" deploy/check-jars.sh
 
       # OVERDUB_VERSION is the only thing the release build does differently: it
       # stamps the tag into the binary, so a downloaded one can say what it is.

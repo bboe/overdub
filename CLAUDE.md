@@ -36,6 +36,7 @@ docker run --rm --platform linux/amd64 -v "$PWD":/src \
 git ls-files -z '*.sh' | xargs -0 shellcheck -S style   # as CI runs it
 pre-commit run --all-files    # CodeSorter and ruff, as CI runs them
 deploy/check-identifiers.sh   # Amazon identifiers still look like ones
+D8_JAR=~/d8.jar deploy/check-jars.sh   # the committed jars match their source
 
 # against the reference server; needs uv, and CI runs it in a job of its own
 SENDSPIN_INTEROP=1 go test -count=1 -run Interop ./internal/sendspin/
