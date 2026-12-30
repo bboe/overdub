@@ -2,7 +2,11 @@ package device
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"context"
+	_ "embed"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -13,19 +17,26 @@ import (
 	"time"
 )
 
+//go:embed btspeaker.jar
+var btSpeakerJar []byte
+
 const (
 	audioSink = "0000110b-0000-1000-8000-00805f9b34fb"
 
 	listBonded    = "bondedlist"
 	listConnected = "connectedlist"
+
+	btSpeakerMain = "BtSpeaker"
 )
 
 var (
-	btConfigPath = "/data/misc/bluedroid/bt_config.conf"
-	btClientArgv = []string{"/system/bin/btclient"}
-	btTimeout    = time.Second
-	btWait       = 500 * time.Millisecond
-	btQuitAfter  = 300 * time.Millisecond
+	btConfigPath     = "/data/misc/bluedroid/bt_config.conf"
+	btClientArgv     = []string{"/system/bin/btclient"}
+	btSpeakerJarPath = "/data/local/.overdub-btspeaker.jar"
+	btSpeakerStart   = 5 * time.Second
+	btTimeout        = time.Second
+	btWait           = 500 * time.Millisecond
+	btQuitAfter      = 300 * time.Millisecond
 )
 
 func BluetoothReadBudget() time.Duration { return btTimeout + btWait }
@@ -122,12 +133,34 @@ type btStep struct {
 	wait    time.Duration
 }
 
-func btSession(timeout time.Duration, read func(io.Reader) error, steps ...btStep) error {
+func btCommand(ctx context.Context) (*exec.Cmd, error) {
+	if !IsAndroid() {
+		return exec.CommandContext(ctx, btClientArgv[0], btClientArgv[1:]...), nil
+	}
+	if err := stageOnce(btSpeakerJarPath, btSpeakerJar); err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, appProcessPath, "/data/local/tmp", btSpeakerMain)
+	cmd.Env = append(os.Environ(), "CLASSPATH="+btSpeakerJarPath)
+	return cmd, nil
+}
+
+func btSession(timeout time.Duration, read func(io.Reader) error, steps ...btStep) (err error) {
+	if IsAndroid() {
+		timeout += btSpeakerStart
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, btClientArgv[0], btClientArgv[1:]...)
+	cmd, err := btCommand(ctx)
+	if err != nil {
+		return err
+	}
 	cmd.WaitDelay = btWait
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	var reason bytes.Buffer
+	if IsAndroid() {
+		cmd.Stderr = &reason
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err
@@ -143,7 +176,10 @@ func btSession(timeout time.Duration, read func(io.Reader) error, steps ...btSte
 	defer stop()
 	defer func() {
 		_ = stdin.Close()
-		_ = cmd.Wait()
+		if failed := cmd.Wait(); failed != nil && IsAndroid() {
+			err = fmt.Errorf("the Bluetooth helper failed: %w: %s", cmp.Or(ctx.Err(), failed),
+				bytes.TrimSpace(reason.Bytes()))
+		}
 	}()
 	for _, step := range append(steps, btStep{command: "quit"}) {
 		if _, err := io.WriteString(stdin, step.command+"\n"); err != nil {

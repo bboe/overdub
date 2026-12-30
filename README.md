@@ -59,8 +59,8 @@ All run Fire OS 6 8349 with firebreak's root adb:
   underside. Everything here was measured on it first.
 - Echo (2nd Generation), codename radar.
 - Echo Dot (3rd Generation), codename donut.
-- Echo Input, codename cupcake. Everything works but the Bluetooth controls;
-  the voice modes reach Alexa through her server setting rather than LIPC.
+- Echo Input, codename cupcake. The voice modes reach Alexa through her server
+  setting rather than LIPC.
 
 Releases before v0.4.0 ran on Fire OS 5 with Magisk.
 

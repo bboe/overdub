@@ -39,6 +39,10 @@
   uid to unwrap the key. The jar uses only `java.security` and `javax.crypto`,
   so it needs no `android.jar`; `deploy/keyunwrap/build.sh` rebuilds it.
   docs/command.md has the store and the format.
+- The daemon embeds a second jar the same way, `internal/device/btspeaker.jar`
+  from `deploy/btspeaker/BtSpeaker.java`, which pairs a Bluetooth speaker on the
+  Echo Input. It reaches Android's classes by reflection, so it needs no
+  `android.jar` either. docs/api.md has what it answers.
 
 ## Flags and settings
 

@@ -267,3 +267,62 @@ func TestForgettingTakesTheSpeakerThatIsMeant(t *testing.T) {
 		})
 	}
 }
+
+func TestAnEchoWithNoClientAsksTheHelper(t *testing.T) {
+	if CanPairSpeaker() {
+		t.Fatal("an Echo with neither a client nor app_process offers to pair a speaker")
+	}
+	dir := t.TempDir()
+	wasApp, wasJar := appProcessPath, btSpeakerJarPath
+	t.Cleanup(func() { appProcessPath, btSpeakerJarPath = wasApp, wasJar })
+	appProcessPath = filepath.Join(dir, "app_process")
+	btSpeakerJarPath = filepath.Join(dir, "btspeaker.jar")
+	script := `#!/bin/sh
+[ "$2" = BtSpeaker ] && [ -s "$CLASSPATH" ] || exit 1
+while read cmd; do
+  [ "$cmd" = quit ] && exit
+  echo "INFO[0]: Got 1 devices for getBondedDevices"
+  echo "INFO[0]: ` + strings.ToUpper(jblAddress) + `"
+done
+`
+	if err := os.WriteFile(appProcessPath, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !CanPairSpeaker() {
+		t.Error("an Echo with app_process does not offer to pair a speaker")
+	}
+	got, err := deviceList(listBonded)
+	if err != nil || !slices.Equal(got, []string{jblAddress}) {
+		t.Errorf("the helper's list = %q, %v; want the one speaker", got, err)
+	}
+	if !Trusted(btSpeakerJarPath, btSpeakerJar) {
+		t.Error("the helper was not staged as it is embedded")
+	}
+}
+
+func TestAHelperThatFailsSaysWhy(t *testing.T) {
+	dir := t.TempDir()
+	wasApp, wasJar, wasStart, wasTimeout := appProcessPath, btSpeakerJarPath, btSpeakerStart, btTimeout
+	t.Cleanup(func() {
+		appProcessPath, btSpeakerJarPath, btSpeakerStart, btTimeout = wasApp, wasJar, wasStart, wasTimeout
+	})
+	appProcessPath = filepath.Join(dir, "app_process")
+	btSpeakerJarPath = filepath.Join(dir, "btspeaker.jar")
+	for _, tt := range []struct {
+		name, script, want string
+		start              time.Duration
+	}{
+		{"one that gives up", "read cmd; echo 'the pairing failed' >&2; exit 1", "the pairing failed", 10 * time.Second},
+		{"one that hangs", "exec sleep 30", "deadline exceeded", 200 * time.Millisecond},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			btSpeakerStart, btTimeout = tt.start, 0
+			if err := os.WriteFile(appProcessPath, []byte("#!/bin/sh\n"+tt.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := btAsk("pairconnect "+jblAddress, 0); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("btAsk = %v; want it to say %q", err, tt.want)
+			}
+		})
+	}
+}

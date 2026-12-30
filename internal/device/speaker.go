@@ -44,6 +44,9 @@ type foundSpeaker struct {
 }
 
 func CanPairSpeaker() bool {
+	if IsAndroid() {
+		return true
+	}
 	_, err := os.Stat(btClientArgv[0])
 	return err == nil
 }

@@ -369,9 +369,10 @@ Sendspin identity.
 - With 2 speakers in pairing mode, the Dot pairs neither. Take one out of
   pairing mode and press again.
 - `bluetooth_speaker_connected` connects and disconnects a paired speaker. It
-  takes about 4 seconds, and up to 20 to give up. It follows the sound, so it
-  also moves when the speaker is switched off or Alexa connects it. With more
-  than one paired, it tries each until one connects.
+  takes about 4 seconds, and up to 20 to give up; on the Echo Input, about 7
+  and 22. It follows the sound, so it also moves when the speaker is switched
+  off or Alexa connects it. With more than one paired, it tries each until one
+  connects.
 - `forget_bluetooth_speaker` unpairs the connected speaker, or the only one
   paired. With 2 paired and neither connected, it does nothing: connect the one
   to forget first.
@@ -379,8 +380,6 @@ Sendspin identity.
 - Home Assistant does not show a failure. The log in
   `/data/local/tmp/overdub.log` says why, on a line that starts `bluetooth:`.
 - Alexa takes all of this as her own, and still reports it to Amazon.
-- The Echo Input does not have these controls. Pair its speaker with Alexa or in
-  Amazon's app; what overdub plays then goes to it too.
 
 ### Playing something on it
 

@@ -45,6 +45,7 @@ BOARDS = {
 BOARD_SHAPE = re.compile(r"^([A-Za-z0-9-]+)(?:_\w+)?$", re.MULTILINE)
 BOOT = "/data/local/bin/overdub.sh"
 BOOT_ID = re.compile(r"^[0-9a-f-]{36}$", re.MULTILINE)
+BTSPEAKER = "/data/local/.overdub-btspeaker.jar"
 CLEANUP_WAIT = 30
 DNS_LABEL = 63
 FAILED = "/data/local/bin/.overdub-failed"
@@ -61,6 +62,10 @@ FIRE_OS_5_LEFTOVERS = (
 )
 HYBRID_UID = 5001
 INIT = "/system/etc/init/overdub.rc"
+JAR_CACHES = (
+    "/data/dalvik-cache/arm/data@local@.overdub-btspeaker.jar@classes.dex",
+    "/data/dalvik-cache/arm/data@local@.overdub-keyunwrap.jar@classes.dex",
+)
 KEY = "/data/local/bin/.overdub-noise-key"
 KEYUNWRAP = "/data/local/.overdub-keyunwrap.jar"
 KEY_SHAPE = re.compile(r"[A-Za-z0-9+/]{43}=")
@@ -120,6 +125,8 @@ SWEPT = [
     APPLIED,
     VOICEID,
     KEYUNWRAP,
+    BTSPEAKER,
+    *JAR_CACHES,
     *VOICECAS,
     STAGE,
     LOG,
@@ -1234,7 +1241,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         f" {SENDLAST}.new-* {ADB_KEYS} {ADB_COPY} {APPLIED} {VOICEID}\n"
         f"rm -rf {STAGE}\n"
         "rm -f /data/local/tmp/overdub /data/local/tmp/s.sh /data/local/tmp/overdub.rc"
-        f" {KEYUNWRAP}"
+        f" {KEYUNWRAP} {BTSPEAKER} {' '.join(JAR_CACHES)}"
     )
 
     if pid:

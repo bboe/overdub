@@ -435,8 +435,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 - `btclient` also pairs: `scan`, `stopscan`, `pairconnect <address>`, `connect`,
   `disconnect`, `unpair` and `bondedlist`. The three models print the same help.
-  The controls are listed only when `/system/bin/btclient` exists, and cupcake
-  has none.
+  cupcake has none, so the daemon brings its own, "The helper on cupcake" below.
 - Its output arrives only at exit, so a scan cannot stop at the first speaker.
   It runs its whole 15 seconds.
 - A scan answers with everything nearby: 2 set-top boxes, a display and a crowd
@@ -462,6 +461,31 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - A paired phone is never touched: a speaker is a device whose section in
   `bt_config.conf` lists the A2DP sink service.
 - One request runs at a time. Another is dropped, and the log says so.
+
+### The helper on cupcake
+
+- cupcake runs Android's own Bluetooth stack, which has no console.
+  `btspeaker.jar` answers the same commands in the same lines as `btclient`, so
+  one path pairs a speaker on every model. The daemon embeds it, stages it at
+  `/data/local/.overdub-btspeaker.jar` and runs it as root with `app_process`.
+  `deploy/btspeaker/build.sh` rebuilds it.
+- It takes about 1.5 seconds to start, so each session gets 5 seconds more than
+  one with `btclient`.
+- Android sends no broadcast to a process it has no app record for. So the
+  addresses a scan finds are read from logcat, tag `BluetoothRemoteDevices`. For
+  the same reason the helper confirms the pairing itself, and it reaches the
+  A2DP service with `peekService`, because it cannot bind to one.
+- It follows logcat while the scan runs. The log buffer is 64 KB there, and a
+  scan fills it in seconds: read at the end, it had lost a JBL Go 3, which
+  answered once, early.
+- A refusal or a failed pairing ends the helper with the reason on stderr, and
+  the log carries it. `btclient` has no such answer, so there the reason is only
+  that the speaker did not connect.
+- A daemon that stops during a scan leaves the helper's logcat running. It ends
+  at the next device a scan finds, when its pipe has no reader.
+- Android's pairing does not connect, so `pairconnect` connects after it.
+- A name can hold a line break, which could forge a line of the answer. The
+  helper replaces every control character with a space.
 
 ## The volume
 
