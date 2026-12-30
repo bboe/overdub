@@ -288,3 +288,144 @@ func TestTheFollowerReadsEventsAndForgetsWhenItEnds(t *testing.T) {
 			" is watching goes stale in silence", v)
 	}
 }
+
+func noRouteSettle(t *testing.T) {
+	t.Helper()
+	was := routeSettle
+	t.Cleanup(func() { routeSettle = was })
+	routeSettle = 0
+}
+
+func TestTheLevelIsWrittenAgainOncePerBluetoothConnection(t *testing.T) {
+	resetVolume(t)
+	noRouteSettle(t)
+	volumeEvent("MainVolumeChanged 70 3")
+	var calls lipcCalls
+	lipcCommand = func(_ context.Context, argv []string) ([]byte, error) {
+		calls.record(argv)
+		return []byte("42\n"), nil
+	}
+	want := []string{
+		"/system/bin/lipc-get-prop -i -q com.doppler.audiod MainVolume",
+		"/system/bin/lipc-get-prop -i -q com.amazon.puffin AvsVolume",
+		"/system/bin/lipc-set-prop -i -q com.doppler.audiod MainVolume 42",
+	}
+	const connections = 3
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range connections {
+			applyBluetoothVolume()
+		}
+	}()
+	check := func(connection int) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); len(calls.all()) < 3*connection && time.Now().Before(deadline); {
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		got := calls.all()
+		if len(got) != 3*connection || strings.Join(got[3*(connection-1):], "\n") != strings.Join(want, "\n") {
+			t.Fatalf("after connection %d the calls were %q, want %q once each: the level is read after"+
+				" the route changes, because audiod keeps one per output", connection, got, want)
+		}
+	}
+	volumeEvent(`OutputDeviceChanged "SPEAKER##"`)
+	time.Sleep(50 * time.Millisecond)
+	if got := calls.all(); len(got) != 0 {
+		t.Fatalf("on the speaker the calls were %q: its own level needs no write", got)
+	}
+	volumeEvent(`OutputDeviceChanged "BT##"`)
+	check(1)
+	volumeEvent(`OutputDeviceChanged "SPEAKER##"`)
+	volumeEvent(`OutputDeviceChanged "BT##"`)
+	check(2)
+	volumeEvent(`OutputDeviceChanged "SPEAKER##"`)
+	time.Sleep(20 * time.Millisecond)
+	volumeEvent(`OutputDeviceChanged "BT##"`)
+	check(3)
+	volumeEvent(`OutputDeviceChanged "SPEAKER##"`)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a speaker that left was not noticed, so the next one is never set")
+	}
+}
+
+func TestALevelIsWrittenOnlyWhenItIsStillTheOne(t *testing.T) {
+	refused := errors.New("exit status 3")
+	type answer struct {
+		value string
+		err   error
+		event string
+	}
+	for _, tt := range []struct {
+		name    string
+		answers []answer
+		wrote   string
+		fails   bool
+	}{
+		{
+			name: "audiod answers a default until it has its saved level, and Alexa starts later",
+			answers: []answer{
+				{err: refused},
+				{value: "40"}, {err: refused},
+				{value: "0"}, {err: refused},
+				{value: "40"}, {value: "70"},
+				{value: "70"}, {value: "70"}, {},
+			},
+			wrote: "70",
+		},
+		{
+			name: "the volume moves between the reads and the write",
+			answers: []answer{
+				{value: "70"}, {value: "70", event: "MainVolumeChanged 47 3"},
+				{value: "47"}, {value: "47"}, {},
+			},
+			wrote: "47",
+		},
+		{
+			name:    "the speaker leaves between the reads and the write",
+			answers: []answer{{value: "70"}, {value: "70", event: `OutputDeviceChanged "SPEAKER##"`}},
+		},
+		{
+			name: "audiod refuses the first write",
+			answers: []answer{
+				{value: "70"}, {value: "70"}, {err: refused},
+				{value: "70"}, {value: "70"}, {},
+			},
+			wrote: "70 70",
+		},
+		{name: "nothing ever answers", fails: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resetVolume(t)
+			noRouteSettle(t)
+			volumeEvent(`OutputDeviceChanged "BT##"`)
+			var wrote []string
+			lipcCommand = func(_ context.Context, argv []string) ([]byte, error) {
+				if argv[0] == lipcSetPath {
+					wrote = append(wrote, argv[len(argv)-1])
+				}
+				if len(tt.answers) == 0 {
+					return nil, refused
+				}
+				next := tt.answers[0]
+				tt.answers = tt.answers[1:]
+				if next.event != "" {
+					volumeEvent(next.event)
+				}
+				return []byte(next.value + "\n"), next.err
+			}
+			if err := rewriteLevel(); (err != nil) != tt.fails {
+				t.Errorf("rewriteLevel returned %v, want an error: %v", err, tt.fails)
+			}
+			if got := strings.Join(wrote, " "); got != tt.wrote {
+				t.Errorf("it wrote %q, want %q", got, tt.wrote)
+			}
+			if len(tt.answers) != 0 {
+				t.Errorf("it stopped with %d answers left", len(tt.answers))
+			}
+		})
+	}
+}

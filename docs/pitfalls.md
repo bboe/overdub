@@ -265,7 +265,8 @@ transfer added any other way breaks on Windows and says nothing.
 - The keys step from audiod's level, so they hide it. A voice command does not:
   "Alexa, volume up" then took the Dot from 54 down to 40.
 - So every set goes through `AvsVolume`, and audiod follows. docs/api.md has
-  what that costs.
+  what that costs. The one direct write repeats the level both already hold, for
+  a Bluetooth speaker.
 
 ## Alexa's session
 

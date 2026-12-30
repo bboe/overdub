@@ -587,6 +587,28 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   - `DuckEarconStreamVol 0` does not silence it.
   - Muting audiod around the set is silent with a 0.4 second wait, and cuts
     whatever is playing for that long.
+- **After a boot, audiod may not apply its level to a Bluetooth speaker.** With a
+  biscuit and a JBL Go 3 that connected during the boot, the sound was 14 dB too
+  loud, 4 times in 4, while `MainVolume` and `AvsVolume` both read 70. The log
+  had no `SetStreamVol` line. Another speaker did not do it in 1 boot. Writing
+  the same level to `MainVolume` applies it: silent, Alexa's level already
+  matches, and a mute stays on.
+- So the daemon writes the level back when the route becomes `BT`, and when it
+  starts with that route. It waits for `MainVolume` and `AvsVolume` to agree,
+  and starts again when the level moves between the reads and the write, because
+  the write would undo the change on audiod alone. A change that lands during the
+  write itself, about 0.1 seconds, is still undone there until the next set. It
+  stops when the speaker leaves, and gives up after 60 tries with one log line.
+  A restart of the event follower writes once more, which is harmless.
+- Alexa answers about 5 seconds after a speaker connects during a boot, so a
+  sound before that is still loud. A version that wrote after 1 second left the
+  level at 40, 3 boots in 4. The likely cause is a default that audiod answers
+  before it has its saved level, which the write then saves. With the wait, 5
+  boots in 5 were at 70 and the right loudness.
+- Amazon turns AVRCP absolute volume off, with
+  `persist.bluetooth.disableabsvol=true` in `/system/build.prop`. So the Echo
+  scales the sound and never moves the speaker's own volume: an HCI capture of 5
+  volume changes held no `SetAbsoluteVolume`.
 - `lipc-set-prop` exits with the LIPC error code: 8 for no such property, 3 for
   no such publisher. A level above 100 lands as 100. `Mute` reads any non-zero
   value as 1.

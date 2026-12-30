@@ -23,6 +23,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A Bluetooth speaker that connects while an Echo starts no longer stays much
+  louder than the volume shows.
 - The chime, clips and Sendspin work again after Amazon's sound mixer restarts.
   They stayed silent until the daemon restarted.
 - Sendspin on a Bluetooth speaker no longer plays about 0.2 seconds before other

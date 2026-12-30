@@ -19,6 +19,8 @@ const (
 	audiod      = "com.doppler.audiod"
 	puffin      = "com.amazon.puffin"
 	VolumeSteps = 30
+
+	rewriteTries = 60
 )
 
 var (
@@ -31,6 +33,7 @@ var (
 	volumeRetry   = 10 * time.Second
 	volumeReread  = time.Minute
 	volumeSettle  = time.Second
+	routeSettle   = time.Second
 
 	lipcCommand = func(ctx context.Context, argv []string) ([]byte, error) {
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -159,6 +162,11 @@ func FollowVolume() {
 		followAndroidVolume()
 		return
 	}
+	go func() {
+		for {
+			applyBluetoothVolume()
+		}
+	}()
 	said := false
 	for {
 		start := time.Now()
@@ -173,6 +181,55 @@ func FollowVolume() {
 		}
 		time.Sleep(volumeRetry)
 	}
+}
+
+func applyBluetoothVolume() {
+	var route uint64
+	for !waitVolume(volumeReread, func() bool {
+		route = volume.outGen
+		return bluetoothLocked()
+	}) {
+	}
+	if err := rewriteLevel(); err != nil {
+		log.Printf("volume: the level was not applied over bluetooth: %v", err)
+	}
+	for !waitVolume(volumeReread, func() bool { return volume.outGen != route || !bluetoothLocked() }) {
+	}
+}
+
+func bluetoothLocked() bool {
+	connected, _ := outputBluetooth(volume.output)
+	return volume.outputOK && connected
+}
+
+func rewriteLevel() error {
+	for range rewriteTries {
+		time.Sleep(routeSettle)
+		was, bluetooth := levelNow()
+		if !bluetooth {
+			return nil
+		}
+		level, err := lipcGet(audiod, "MainVolume")
+		if err != nil {
+			continue
+		}
+		if alexa, err := lipcGet(puffin, "AvsVolume"); err != nil || alexa != level {
+			continue
+		}
+		if now, bluetooth := levelNow(); now != was || !bluetooth {
+			continue
+		}
+		if lipcSet(audiod, "MainVolume", level) == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("no level that audiod and Alexa agree on was taken in %d tries", rewriteTries)
+}
+
+func levelNow() (gen uint64, bluetooth bool) {
+	volume.mu.Lock()
+	defer volume.mu.Unlock()
+	return volume.levelGen, bluetoothLocked()
 }
 
 func followVolume() error {
