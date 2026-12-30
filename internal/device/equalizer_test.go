@@ -121,12 +121,16 @@ func TestALevelAlexaTakesIsNotSetBehindHerBack(t *testing.T) {
 
 func TestEachEqualizerEventIsNoted(t *testing.T) {
 	defer func(argv []string) { equalizerWatchArgv = argv }(equalizerWatchArgv)
-	equalizerWatchArgv = []string{"sh", "-c", `echo 'EqualizerBandLevelChanged "BASS" 3'; echo 'EqualizerBandLevelChanged "TREBLE" 0'`}
+	equalizerWatchArgv = []string{"sh", "-c", `echo 'EqualizerBandLevelChanged "BASS" 3'
+echo 'I/SPCH-SIM_SIMSCLSession( 1251): sendEvent EqualizerController:EqualizerChanged'
+echo 'I/SPCH-SIM_SIMSCLSession( 1251): sendEvent Alexa.AudioSignal.Upmixing:UpmixModeReport'
+echo '--------- beginning of main'
+echo 'I/SPCH-SIM_SIMSCLSession( 1251): sendEvent Speaker:VolumeChanged'`}
 	noted := 0
 	if err := followEqualizer(func() { noted++ }); err == nil {
 		t.Error("a watch that ended read as still running, so nothing starts it again")
 	}
-	if noted != 3 {
-		t.Errorf("%d changes were noted, want 2 and the start", noted)
+	if noted != 4 {
+		t.Errorf("%d changes were noted, want 3 and the start", noted)
 	}
 }

@@ -34,7 +34,7 @@ Read [Before you install](#before-you-install) first.
 - The installer prints one line a step, the encryption key for Home
   Assistant, and the pairing token for Music Assistant.
 - A first install reboots the Echo once, because init reads overdub's service
-  only at boot.
+  only at boot. An Echo Studio is not rebooted.
 - An Echo on Fire OS 5.5.5.4 moves to Fire OS 6 over USB. The installer runs
   firebreak, keeps the Echo's setup and keys, and reboots it.
 - Over the network, run `adb connect <address>:5555` first. With more than one
@@ -53,7 +53,7 @@ release, and how to build and install from source.
 
 ### Supported Echos
 
-All run Fire OS 6 8349 with firebreak's root adb:
+These run Fire OS 6 8349 with firebreak's root adb:
 
 - Echo Dot (2nd Generation), codename biscuit, model **RS03QR** on its
   underside. Everything here was measured on it first.
@@ -61,6 +61,12 @@ All run Fire OS 6 8349 with firebreak's root adb:
 - Echo Dot (3rd Generation), codename donut.
 - Echo Input, codename cupcake. The voice modes reach Alexa through her server
   setting rather than LIPC.
+
+The Echo Studio (1st Generation), codename octave, has no unlock. It runs
+overdub on a temporary root adb, which firebreak does not provide, and **a
+reboot or a power cut ends both**. It has no voice modes, no restart button
+and no `set_adb_keys` action.
+[docs/usage.md](docs/usage.md#an-echo-with-a-temporary-root) has the rest.
 
 Releases before v0.4.0 ran on Fire OS 5 with Magisk.
 

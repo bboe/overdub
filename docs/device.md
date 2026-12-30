@@ -36,6 +36,9 @@ on without a cable.
   otherwise revoke every machine added. adbd reads the file at each connection, so
   no restart is needed. `/adb_keys` keeps working whatever is sent, so no call
   locks out the computer that unlocked the Dot, and none can revoke it.
+- An Echo with a sealed system does not offer it. It has no `/adb_keys`, so a
+  call there could lock out the only computer that can root it again:
+  docs/deployment.md, "A sealed system".
 - Not a text entity: Home Assistant caps a state at 255 characters, and one
   key is about 700.
 - Each line must be the 524-byte RSA key adb writes, base64, then an optional
@@ -116,6 +119,8 @@ on without a cable.
   seconds was refused: the daemon logs it and exits, and the boot script
   restarts it.
 - A second press while the first is under way does nothing.
+- An Echo whose root a reboot ends does not offer it: docs/deployment.md, "A
+  sealed system".
 - On biscuit, the endpoint was back with Alexa 3.4 seconds after the press,
   init rebooted the Dot 14 to 16 seconds after it, and adb answered about a
   minute after it. No daemon started in between.
@@ -201,7 +206,8 @@ microphone and mutes it.
   one's name exits with `initFailed: reason=lipcOpenFailed`, and init starts
   it again 5 seconds later. On donut that put 9 at 5.5 seconds.
 - cupcake has the same `gpio-privacy` driver and no `acebuttond`. The mute is
-  done when the driver's `state` reads 1.
+  done when the driver's `state` reads 1. octave is the same: a
+  mute from Home Assistant took 0.25 seconds, and turning it off was refused.
 - The restart is the fallback, not the way, because it loses the tone. Killed
   as Alexa starts the mic-off tone, `acebuttond` takes its power registration
   with it; the tone's player logged `createRawPowerResourceFailed`, and the

@@ -26,6 +26,12 @@ cupcake, the Echo Input, `ro.product.model` `AEOCK`:
 | `/dev/input/event1` | `gpio-privacy` | 113 = mute |
 | `/dev/input/event2` | `gpio-keys` | **138 = action** |
 
+octave, the Echo Studio (1st Generation), `ro.product.model` `AEOOT`:
+
+| Node | Name | Keycodes |
+|---|---|---|
+| `/dev/input/event2` | `gpio-keys` | **138 = action**, 113 = mute, 115 volume up, 114 volume down |
+
 - cupcake has no volume keys and no speaker of its own: sound leaves by the
   3.5 mm jack or Bluetooth.
 - cupcake's Fire OS 6 is not the others'. It is Android 7.1.2 with zygote,
@@ -33,6 +39,10 @@ cupcake, the Echo Input, `ro.product.model` `AEOCK`:
   It has no LIPC, PuffinApp, `acebuttond` or `libmixerAPI.so`. So the version
   name does not say which stack an Echo runs. The daemon asks whether
   `/system/bin/lipc-get-prop` exists.
+- octave's Fire OS 6 is cupcake's kind: Android 7.1.2, no LIPC. It was measured
+  on build 5158, Fire OS 6.5.6.2, on a temporary root with SELinux enforcing.
+  Its Alexa is older, and logs neither `PuffinApp` nor `GALACTUS`:
+  docs/audio.md has what is read instead.
 - Without LIPC the voice modes reach Alexa another way: docs/voice.md, "The
   session on cupcake". The Alexa command reads the credential from the
   encrypted v2 store: docs/command.md, "The credential on the Echo Input".
@@ -42,6 +52,12 @@ cupcake, the Echo Input, `ro.product.model` `AEOCK`:
   docs/audio.md.
 - With nothing on the jack and no Bluetooth speaker, Android names its route
   `speaker`. cupcake has none, so `output_device` is unknown then.
+- octave's 3.5 mm jack is an input, line and optical: its audio policy lists no
+  wired output. A cable in it stayed silent while Alexa spoke on the speaker, and
+  Amazon's `LineInPlayer` app serves it. No ESPHome or Home Assistant type says a
+  direction, so its entity is named "Line in" there and "Audio jack" elsewhere.
+  Its switch reads 1 with a plug in all the same, so `audio_jack` is on and the
+  jack never names the route.
 - The numbers differ and so does the grouping, so no node is named in the
   binary. The daemon finds each by the keycode it declares, reading
   `EVIOCGBIT`, and skips a node whose `/sys/class/input` link runs through

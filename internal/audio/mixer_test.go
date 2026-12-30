@@ -285,3 +285,48 @@ func TestAMixerWithNothingToPlayIsNotSounding(t *testing.T) {
 			" the sound ended is measured against whatever plays next")
 	}
 }
+
+func TestSilenceFollowsAStreamOverBluetoothAlone(t *testing.T) {
+	count := func(l *linger) int {
+		n := 0
+		for l.more() {
+			if n++; n > 2*lingerBlocks {
+				t.Fatal("the silence never ends, so the amp stays awake")
+			}
+		}
+		return n
+	}
+	for _, tt := range []struct {
+		name                 string
+		on, bluetooth, armed bool
+		want                 int
+	}{
+		{"after a stream over bluetooth", true, true, true, lingerBlocks},
+		{"after a stream on the speaker", true, false, true, 0},
+		{"after a chime over bluetooth", true, true, false, 0},
+		{"after a stream on a model that keeps its volume", false, true, true, 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			asked := 0
+			l := &linger{on: tt.on, bluetooth: func() bool { asked++; return tt.bluetooth }}
+			if tt.armed {
+				l.arm()
+			}
+			if got := count(l); got != tt.want {
+				t.Errorf("%d blocks of silence, want %d", got, tt.want)
+			}
+			if got := count(l); got != 0 {
+				t.Errorf("%d more blocks with no stream between, want none", got)
+			}
+			if asked > 1 {
+				t.Errorf("the route was read %d times; a read costs about 1 ms of a 10 ms block", asked)
+			}
+			if tt.armed {
+				l.arm()
+				if got := count(l); got != tt.want {
+					t.Errorf("after another stream %d blocks of silence, want %d", got, tt.want)
+				}
+			}
+		})
+	}
+}

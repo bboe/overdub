@@ -91,8 +91,9 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | light | the light sensor's `calibrated_lux` | 1.0 to 6.9 ms | minute |
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
-| equalizer | `lipc-get-prop` | 1 fork, 80 ms | minute, subscribed |
+| equalizer | `lipc-get-prop`; on octave `service call` | 1 fork, 80 ms; 40 ms | minute, subscribed |
 | Alexa's 6 settings | `lipc-get-prop` | 6 forks, 80 ms each | minute, subscribed |
+| spatial enhancement | `service call`, octave only | 1 fork, 40 ms | minute, subscribed |
 | button modes | held in memory | -- | minute |
 | adb rule | `/proc/net/tcp`, then `iptables -C` | 1 fork if open | minute |
 | adb keys | `/adb_keys` and `/data/misc/adb/adb_keys` | 2 reads | minute, subscribed |
@@ -142,8 +143,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   client whose grandchild held the pipe took 30 seconds without that.
 - The poll is serial, so a tick spends its forks in sequence. On Fire OS 5 the
   heavy tick's 2 came to 2.4 seconds against 2.5. On Fire OS 6 neither live
-  tick forks. `main_test.go` holds the sum of the
-  registration, Bluetooth, the equalizer and Alexa's settings against the minute.
+  tick forks. `main_test.go` holds the sum of the registration, Bluetooth, the
+  equalizer, the spatial enhancement and Alexa's settings against the minute.
 - The budget and the command are variables so a test can shrink the wait and
   substitute a command that never answers.
 - `PollLive` reads nothing while nobody is subscribed: nobody would see it.
@@ -236,6 +237,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | biscuit | TSL2540 | `0-0039/als_calibrated_lux` | not measured |
 | radar | TSL2540 | `0-0039/als_calibrated_lux` | 1.0 ms |
 | cupcake | TSL2572 | `0-0039/iio:device0/calibrated_lux` | not measured |
+| octave | TSL2540 | `0-0039/als_calibrated_lux` | not measured |
 | donut | TSL2572 | `0-0039/iio:device0/calibrated_lux` | 6.9 ms |
 
 - Each read is an I2C transaction.
@@ -308,6 +310,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   holds focus". `dialog` counts only while `SpeechSynthesizer` holds it: the
   recognizer takes the same channel to listen, and listening makes no sound.
   Her reply takes it over, so the recognizer's late release does not end it.
+  On octave nothing tells the 2 apart, so it counts her listening too.
 - `clip` is the daemon's own clip from Home Assistant, announcements included,
   from its start to its end. `sendspin` is a Sendspin stream the chime holds
   and has not finished playing. The chime finishes and closes it itself, not
@@ -548,6 +551,14 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - cupcake has no volume keys, so the mute holds none.
 - A set above step 0 lifts the mute there: muted at step 29, a set to 18 read
   back `Muted: false`.
+- octave answers the same `dumpsys` and the same call numbers, and it has the
+  keys. A volume-up press while muted took it from 30% to 3%. So its keys are
+  held while muted, as on the models with audiod: a press then lifted a mute set
+  at 33% and left the level there. The daemon asks whether a node declares the
+  keys, not which model it is.
+- A set lifts the mute there too, and nothing had let the keys go: the first
+  press after a slider moved was swallowed. So on Android the daemon looks once
+  a second, and lets the keys go when the mute was lifted elsewhere.
 - `bluetooth_device` is `mCurrentDevice` under `Profile: A2dpService` in
   `dumpsys bluetooth_manager`, with the name from `bt_config.conf`.
 - A dump that names no device for the music stream is a failed poll. The level
@@ -640,7 +651,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   keys are held while muted, by a grab or inside the action node's: docs/
   hardware.md has which. The first press lifts the mute and moves nothing.
 - **Only the keys lift a mute.** A level set from Home Assistant or a server
-  lands and leaves the mute on. cupcake is the exception: see "The volume on
+  lands and leaves the mute on. cupcake and octave are the exceptions: see "The volume on
   cupcake".
 - A daemon that cannot take the grab mutes anyway and logs it. The cost: Alexa's
   advanced factory reset cannot complete while muted.
@@ -799,7 +810,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   Sendspin surface down.
 - `UseSendspin` creates it, so a Dot that could not read its Sendspin identity
   lists no switch. The Alexa command box is gated the same way. The
-  `set_adb_keys` action is not: every Dot has adb.
+  `set_adb_keys` action is not: every Dot has adb. Only an Echo with a sealed
+  system leaves it out: docs/device.md.
 - Its setter must not block. Turning Sendspin off calls `iptables`, which waits
   on netd's xtables lock, and the goroutine answering a `SwitchCommandRequest`
   reads every frame on that connection. So the setter hands a `func(bool)` to a
@@ -875,14 +887,53 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   The mode is a slider of 13 steps. A command that arrives during a set waits,
   and the next set carries the last level of each band. Each set is one line in
   the log, not each command, so a drag does not spend the peer log's minute.
-- cupcake has no LIPC, so it lists none.
+- cupcake has no speaker of its own, and its audio service refuses the read, so
+  it lists none.
+
+### The equalizer on octave
+
+- octave has no LIPC. Its audio service, `audiosignalprocessor`, holds the
+  levels. `service call` prints the answer as a hex dump with the text beside
+  it, and the daemon reads the text. One read takes 40 ms.
+- Alexa keeps no copy there. Her app, `amazon.speech.sim`, sets the audio
+  service, reads all 3 bands back and sends Amazon `EqualizerChanged`.
+- Her app takes each directive as an Android broadcast. So the daemon sends her
+  the same `SetBands` with `am broadcast`, straight to its receiver. That needs
+  no relay, so it works on a temporary root, and the Alexa app follows.
+- Her app drops a broadcast that lacks `directiveId`, `payloadVersion` or
+  `keyMap`, even an empty one. It acknowledges the id the daemon makes up, finds
+  no directive under it, and does nothing.
+- A set does whatever a change in the Alexa app does. By her app's code, it
+  starts a light ring animation, and it unmutes a line in that she had muted and
+  can resume. Neither was watched for.
+- The daemon follows logcat for her `EqualizerChanged`. Her app also sends a
+  broadcast, which Android does not deliver to a process that is not an app.
+- While she has no session, a change logs no `EqualizerChanged`, and the minute
+  tick finds it.
+- There is no fallback: a level that does not land is logged and not set.
+- The equalizer was not tried across a restart of the audio service or a reboot.
+
+### The stereo spatial enhancement on octave
+
+- `switch.<name>_stereo_spatial_enhancement` is the Alexa app's setting of that
+  name. Amazon's code calls it upmixing. It is a control, beside the equalizer.
+- It is set and read as the equalizer is, by a broadcast and `service call`. The
+  directive is `Alexa.AudioSignal.Upmixing.SetUpmixMode`, and its receiver is in
+  another app, `com.amazon.device.audiosettings`.
+- That app reports `UpmixModeReport` to Amazon, so the Alexa app can follow. The
+  daemon follows the same logcat tag for it.
+- A command that arrives during a set waits, and only the last one is sent.
+- A read that fails is left out, so Home Assistant keeps the last state. A switch
+  has no missing state, and would show off.
+- It was not tried across a restart of the audio service or a reboot, and its
+  effect on the sound was not measured.
 
 ## Alexa's settings
 
 - 6 properties of `com.amazon.puffin` that `lipc-get-prop` reads and
   `lipc-set-prop` writes. Each is an integer, except `AcousticSetting`, which is
   `NONE` or `TONE`. They are on biscuit, donut and radar. cupcake has no LIPC:
-  see "Alexa's settings on cupcake" below.
+  see "Alexa's settings on cupcake" below. octave has none either, and lists none.
 
 | entity | property |
 |---|---|

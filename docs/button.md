@@ -126,6 +126,9 @@
   `monitor` and `pass through` it did, and `HlC_RegularUberButtonHandler`
   logged `On uber button press` with `STATE_DOWN`, `STATE_UP` and
   `STATE_SHORT`. Fire OS 5's `KeyEventObserver` lines do not appear.
+- octave has the same `EventHub` and no `acebuttond`. All 4 keys share the node
+  that is grabbed and cloned. 138 injected into `event2` opened her listening in
+  `monitor` and `pass through`, and not in `intercept`.
 
 ### What is fatal, and why
 

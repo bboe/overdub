@@ -4,7 +4,9 @@ A single Go binary that takes over the action button on an Echo on Fire OS 6,
 unlocked by firebreak -- the Echo Dot (2nd Generation), biscuit; the Echo (2nd
 Generation), radar; the Echo Dot (3rd Generation), donut; the Echo Input,
 cupcake -- and presents it to Home Assistant as an ESPHome device. It runs on
-the Echo itself, as root, alongside stock Alexa.
+the Echo itself, as root, alongside stock Alexa. The Echo Studio (1st
+Generation), octave, has no unlock: it runs overdub on a temporary root, which
+a reboot ends. Never reboot one.
 
 `README.md` has the basics, the install steps and the videos; `docs/usage.md`
 says how to use it. This file and the rest of `docs/` say why, and most of it

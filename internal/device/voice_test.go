@@ -178,6 +178,7 @@ func TestAStockConfigWithNoEndpointIsAnError(t *testing.T) {
 
 func TestTrustWritesEveryPathUnderOneRemount(t *testing.T) {
 	defer func(r func(string) error) { remount = r }(remount)
+	verityMode(t, "disabled")
 	defer syscall.Umask(syscall.Umask(0o077))
 	var how []string
 	remount = func(h string) error { how = append(how, h); return nil }
@@ -224,6 +225,7 @@ func TestAStaleOrUnreadableCertificateIsNotTrusted(t *testing.T) {
 
 func TestTrustPutsTheRootBackWhenAWriteFails(t *testing.T) {
 	defer func(r func(string) error) { remount = r }(remount)
+	verityMode(t, "disabled")
 	var how []string
 	remount = func(h string) error { how = append(how, h); return nil }
 
@@ -241,6 +243,7 @@ func TestTrustPutsTheRootBackWhenAWriteFails(t *testing.T) {
 
 func TestTrustRefusesWhenTheRootWillNotRemount(t *testing.T) {
 	defer func(r func(string) error) { remount = r }(remount)
+	verityMode(t, "disabled")
 	remount = func(string) error { return errors.New("mount: Permission denied") }
 
 	path := filepath.Join(t.TempDir(), "4c55d173.0")

@@ -23,6 +23,8 @@ const (
 var (
 	equalizerWatchArgv = []string{"/system/bin/lipc-wait-event", "-m", puffin, "EqualizerBandLevelChanged"}
 
+	androidWatchArgv = []string{"/system/bin/logcat", "-T", "1", "-v", "brief", "-s", "SPCH-SIM_SIMSCLSession:I"}
+
 	equalizerPoll   = 100 * time.Millisecond
 	equalizerSettle = 2 * time.Second
 )
@@ -37,7 +39,11 @@ type equalizerBands struct {
 }
 
 func Equalizer() (map[string]int, bool) {
-	out, err := lipcGetString(lasp, "LASP_CMD_GET_USER_EQ_INFO")
+	get := func() (string, error) { return lipcGetString(lasp, "LASP_CMD_GET_USER_EQ_INFO") }
+	if IsAndroid() {
+		get = androidEqualizer
+	}
+	out, err := get()
 	if err != nil {
 		return nil, false
 	}
@@ -57,7 +63,7 @@ func Equalizer() (map[string]int, bool) {
 	return levels, true
 }
 
-func EqualizerReadBudget() time.Duration { return lipcTimeout + lipcWaitDelay }
+func EqualizerReadBudget() time.Duration { return max(lipcTimeout, androidTimeout) + lipcWaitDelay }
 
 func SetEqualizer(alexa func(map[string]int) error, want map[string]int) error {
 	err := alexa(want)
@@ -66,6 +72,9 @@ func SetEqualizer(alexa func(map[string]int) error, want map[string]int) error {
 			return nil
 		}
 		err = errors.New("Alexa did not apply it")
+	}
+	if IsAndroid() {
+		return fmt.Errorf("equalizer: %v was not set: %w", want, err)
 	}
 	log.Printf("equalizer: %v; setting %v without her, which she can undo", err, want)
 	return writeEqualizer(want)
@@ -89,12 +98,16 @@ func holds(levels, want map[string]int) bool {
 	return true
 }
 
-func writeEqualizer(levels map[string]int) error {
-	var want equalizerBands
+func bandsOf(levels map[string]int) equalizerBands {
+	var bands equalizerBands
 	for name, level := range levels {
-		want.Bands = append(want.Bands, equalizerBand{strings.ToUpper(name), level})
+		bands.Bands = append(bands.Bands, equalizerBand{strings.ToUpper(name), level})
 	}
-	value, err := json.Marshal(want)
+	return bands
+}
+
+func writeEqualizer(levels map[string]int) error {
+	value, err := json.Marshal(bandsOf(levels))
 	if err != nil {
 		return err
 	}
@@ -102,6 +115,13 @@ func writeEqualizer(levels map[string]int) error {
 		return fmt.Errorf("equalizer: %s was refused: %w", value, err)
 	}
 	return nil
+}
+
+func equalizerWatch() []string {
+	if IsAndroid() {
+		return androidWatchArgv
+	}
+	return equalizerWatchArgv
 }
 
 func FollowEqualizer(changed func()) {
@@ -121,7 +141,8 @@ func FollowEqualizer(changed func()) {
 }
 
 func followEqualizer(changed func()) error {
-	cmd := exec.Command(equalizerWatchArgv[0], equalizerWatchArgv[1:]...)
+	argv := equalizerWatch()
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -133,7 +154,9 @@ func followEqualizer(changed func()) error {
 	changed()
 	sc := bufio.NewScanner(stdout)
 	for sc.Scan() {
-		changed()
+		if line := sc.Text(); strings.Contains(line, "Equalizer") || strings.Contains(line, "UpmixModeReport") {
+			changed()
+		}
 	}
 	scanErr := sc.Err()
 	_ = cmd.Process.Kill()
@@ -141,5 +164,5 @@ func followEqualizer(changed func()) error {
 	if scanErr != nil {
 		return scanErr
 	}
-	return fmt.Errorf("%s ended: %v", equalizerWatchArgv[0], waitErr)
+	return fmt.Errorf("%s ended: %v", argv[0], waitErr)
 }

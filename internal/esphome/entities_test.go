@@ -230,6 +230,20 @@ func TestTheTextSensorsAreListedTheWayHomeAssistantReadsThem(t *testing.T) {
 	}
 }
 
+func TestAnInputJackIsNamedForItsDirection(t *testing.T) {
+	s := testServer(t, testPSK(t))
+	s.UseInputJack()
+	for _, entity := range listed(t, s) {
+		if entity[0].num == uint64(msgListBinarySensor) && string(entity[1].data) == "audio_jack" {
+			if got := string(entity[3].data); got != "Line in" {
+				t.Errorf("a jack that takes sound is named %q, want \"Line in\"", got)
+			}
+			return
+		}
+	}
+	t.Error("audio_jack was never listed")
+}
+
 func TestTheJackIsListedAsABinarySensor(t *testing.T) {
 	s := NewServer("kitchen", "Echo Dot", "", "00:00:5E:00:53:2A", nil)
 

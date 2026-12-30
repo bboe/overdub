@@ -267,6 +267,21 @@ func restartReaders(i *button.Interceptor) {
 	log.Printf("warning: %v; a key reader left holding a destroyed node is not restarted", err)
 }
 
+func voiceOffered(lipc, android bool) bool { return (lipc || android) && !deviceSealed }
+
+func offerRestart(server interface {
+	OmitADBKeys()
+	UseRestart(restart func())
+}, restart func()) {
+	if deviceSealed {
+		log.Printf("verity seals this %s's system, so root and this daemon last until the"+
+			" next reboot; voice modes, the restart button and set_adb_keys are not offered", deviceModel)
+		server.OmitADBKeys()
+		return
+	}
+	server.UseRestart(restart)
+}
+
 func inputName(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -276,7 +291,10 @@ func inputName(path string) (string, error) {
 	return evdev.DeviceName(f)
 }
 
-var deviceBoard, deviceModel string
+var (
+	deviceBoard, deviceModel string
+	deviceSealed             bool
+)
 
 func serve(flags config) error {
 	psk, err := loadPSK(noiseKeyPath)
@@ -288,6 +306,10 @@ func serve(flags config) error {
 
 	if deviceBoard == "" {
 		log.Print("warning: ro.product.device reads empty, so the model is shown as Echo")
+	}
+
+	if deviceSealed, err = device.SystemSealed(); err != nil {
+		return err
 	}
 
 	actionNode, err := button.FindNode(nodeWait, actionKey)
@@ -312,7 +334,8 @@ func serve(flags config) error {
 		os.Exit(0)
 	}()
 
-	chime, err := audio.NewChime(func(rate int) int { return device.OutputLagMS(deviceBoard, rate, device.JackRouted()) })
+	chime, err := audio.NewChime(func(rate int) int { return device.OutputLagMS(deviceBoard, rate, device.JackRouted()) },
+		device.LosesBluetoothVolume(deviceBoard))
 	if err != nil {
 		log.Printf("warning: %v; presses will be silent", err)
 		chime = nil
@@ -327,7 +350,7 @@ func serve(flags config) error {
 		sounding.change(func() { sounding.stream = chime.Streaming })
 		d := &ducker{set: chime.Duck, clip: chime.DuckClips}
 		clips = newClips(chime, d)
-		go (&alexa.FocusWatcher{OnLevel: d.alexaAt, OnMusic: func(playing bool) {
+		go (&alexa.FocusWatcher{Android: device.LogsAudioFocus(deviceBoard), OnLevel: d.alexaAt, OnMusic: func(playing bool) {
 			noteAlexaPlaying(playing)
 			if playing {
 				clips.Yield()
@@ -646,6 +669,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	server.UseMicMute(micSetter(i))
 
 	lipc, android := device.HasLIPC(), device.IsAndroid()
+	offerVoice := voiceOffered(lipc, android)
 	voice := keptVoiceMode()
 	if lipc || android {
 		go device.FollowVolume()
@@ -654,23 +678,41 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	if !device.HasSpeaker(deviceBoard) {
 		server.OmitSpeaker()
 	}
-	if android {
+	if lipc || android && device.HasSpeaker(deviceBoard) {
+		tellAlexa := voice.setBands
+		if android {
+			tellAlexa = device.BroadcastBands
+			server.UseSpatial(device.SpatialEnhancement, device.SetSpatialEnhancement)
+		}
+		server.UseEqualizer(device.EqualizerMin, device.EqualizerMax, device.Equalizer,
+			func(want map[string]int) error { return device.SetEqualizer(tellAlexa, want) })
+		go device.FollowEqualizer(server.NoteEqualizer)
+	}
+	if !device.JackPlays(deviceBoard) {
+		server.UseInputJack()
+	}
+	_, noKeys := button.FindNode(0, button.KeyVolumeUp, button.KeyVolumeDown)
+	if android && noKeys != nil {
 		server.UseMute(muteWithoutKeys)
 	}
-	if lipc {
+	if lipc || android && noKeys == nil {
 		server.UseMute(setSpeakerMute)
-		server.UseEqualizer(device.EqualizerMin, device.EqualizerMax, device.Equalizer,
-			func(want map[string]int) error { return device.SetEqualizer(voice.setBands, want) })
-		go device.FollowEqualizer(server.NoteEqualizer)
 		useMuteLevel(server.SpeakerLevel)
+		var lifted <-chan time.Time
+		if android {
+			lifted = time.Tick(liftedEvery)
+		}
 		go func() {
 			device.AwaitVolume(volumeWait)
 			holdKeysIfMuted()
+			for range lifted {
+				releaseKeysIfLifted()
+			}
 		}()
 	} else if !android {
 		log.Printf("this %s has no LIPC, so alexa commands are not offered", deviceModel)
 	}
-	if lipc || android {
+	if offerVoice {
 		server.UseSettings(alexaSettings(android, voice.direct))
 		voice.event = func(namespace, name string) {
 			switch {
@@ -687,7 +729,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 
 	if clips != nil {
 		server.UsePlay(clips.Play, clips.Stop)
-		if lipc || android {
+		if offerVoice {
 			server.UseSatellite()
 		}
 		voice.answer = avs.Answerer{
@@ -730,7 +772,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	}
 
 	var rebooting sync.Once
-	server.UseRestart(func() {
+	offerRestart(server, func() {
 		rebooting.Do(func() {
 			stopping()
 			i.Close()
@@ -795,7 +837,7 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		go sweepSendspinRule()
 	}
 
-	if lipc || android {
+	if offerVoice {
 		go relayVoice(voice)
 	}
 
@@ -1406,7 +1448,10 @@ type volumeGuard interface {
 	Close()
 }
 
-const volumeGuardTries = 3
+const (
+	volumeGuardTries = 3
+	liftedEvery      = time.Second
+)
 
 var muted struct {
 	mu    sync.Mutex
@@ -1505,6 +1550,17 @@ func setMuteLocked(on bool) {
 		return
 	}
 	releaseVolumeGuard()
+}
+
+func releaseKeysIfLifted() {
+	muted.mu.Lock()
+	defer muted.mu.Unlock()
+	if muted.guard == nil || muteLevel == nil {
+		return
+	}
+	if _, on, ok := muteLevel(); ok && !on {
+		releaseVolumeGuard()
+	}
 }
 
 func holdKeysIfMuted() {
@@ -1638,6 +1694,9 @@ func sendspinClient(name, mac string, keys sendspin.Keys, records *sendspin.Reco
 		Manufacturer:   "Amazon",
 		MACAddress:     strings.ToLower(mac),
 		BufferCapacity: sendspin.BufferCapacity,
+	}
+	if device.HidesResamplingDelay(deviceBoard) {
+		config.Rates = []int{sendspin.StreamRate}
 	}
 	if player != nil {
 		config.OutputRate = func() int {

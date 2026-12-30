@@ -144,6 +144,21 @@ func TestADotOnBluetoothAsksForItsOutputsRateOnceActivated(t *testing.T) {
 	}
 }
 
+func TestAPlayerWithOneRateNeverOffersOrAsksForAnother(t *testing.T) {
+	c, _ := outputClient(t, BluetoothRate)
+	c.Config.Rates = []int{StreamRate}
+	c.bluetooth.Store(true)
+	for _, format := range append(c.Config.hello().PlayerSupport.SupportedFormats, *c.format()) {
+		if format.SampleRate != StreamRate {
+			t.Errorf("%s at %d Hz was offered or asked for, and this player takes %d alone",
+				format.Codec, format.SampleRate, StreamRate)
+		}
+	}
+	if c.lead() != c.BluetoothLeadMS || c.minBuffer() != c.BluetoothMinBufferMS {
+		t.Error("the fixed rate cost Bluetooth its longer lead and buffer")
+	}
+}
+
 func TestADotAsksAgainWhenItsOutputChanges(t *testing.T) {
 	ln := listenLocal(t)
 	c, o := outputClient(t, StreamRate)

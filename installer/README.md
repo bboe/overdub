@@ -2,7 +2,8 @@
 
 Installs [overdub](https://github.com/bboe/overdub) on an unlocked Echo Dot (2nd
 Generation), Echo (2nd Generation), Echo Dot (3rd Generation) or Echo Input,
-over adb. Each version carries the overdub release of the same number, binary included.
+over adb. It also installs on an Echo Studio (1st Generation) that has a
+temporary root. Each version carries the overdub release of the same number, binary included.
 
 ```sh
 uvx overdub-installer@latest kitchen

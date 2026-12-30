@@ -22,6 +22,11 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the start and end of a request and when Guard detects a sound, the volume of her
   alarms and timers, and whether an alarm gets louder gradually. The Echo Input
   has them too, except for do not disturb.
+- Support for the Echo Studio (1st Generation), codename octave, on a temporary
+  root. overdub runs there until the next reboot, and the installer never
+  reboots it. It has everything but the voice modes, the restart button and
+  the `set_adb_keys` action, which need an unlock that lasts, and Alexa's
+  settings above. It also has a switch for the stereo spatial enhancement.
 
 ### Changed
 

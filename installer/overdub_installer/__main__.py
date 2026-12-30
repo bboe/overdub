@@ -40,6 +40,7 @@ BOARDS = {
     "biscuit": "Echo Dot (2nd Generation)",
     "cupcake": "Echo Input",
     "donut": "Echo Dot (3rd Generation)",
+    "octave": "Echo Studio (1st Generation)",
     "radar": "Echo (2nd Generation)",
 }
 BOARD_SHAPE = re.compile(r"^([A-Za-z0-9-]+)(?:_\w+)?$", re.MULTILINE)
@@ -72,6 +73,7 @@ KEY_SHAPE = re.compile(r"[A-Za-z0-9+/]{43}=")
 LABEL = 14
 INDENT = " " * (LABEL + 4)
 LOG = "/data/local/tmp/overdub.log"
+LOOP = f"/system/bin/sh {BOOT}"
 MD5_SHAPE = re.compile(r"^[0-9a-f]{32}", re.MULTILINE)
 MOVE_WAIT = 300
 OD_LINE = re.compile(r"(?:\s*[0-9a-f]{2})+\s*")
@@ -92,8 +94,10 @@ STATE = argparse.Namespace(
     changed=False,
     init_changed=False,
     key_landed=False,
+    loop_down=False,
     moved=False,
     pending=False,
+    sealed=False,
     staged=False,
     temp=[],
     timeout=None,
@@ -102,6 +106,7 @@ STATE = argparse.Namespace(
 STOP_SIGNALS = ("SIGBREAK", "SIGHUP", "SIGINT", "SIGTERM")
 TEMPS = (SENDKEY + ".new-", SENDPAIRS + ".new-", SENDLAST + ".new-")
 TRIAL = "/data/local/bin/.overdub-trial"
+VERITY_MODE = re.compile(r"^(?:disabled|eio|enforcing|logging)$", re.MULTILINE)
 VOICECAS = (
     "/system/etc/security/cacerts/4c55d173.0",
     "/system/etc/security/cacerts-sha1/cbac1ab7.0",
@@ -350,11 +355,47 @@ def check_name(name: str | None) -> None:
         usage(f"the name is {len(name)} characters; a DNS label stops at {DNS_LABEL}")
 
 
+def check_root() -> None:
+    check_sealed()
+    if not re.search(r"uid=0\b", shell("id")[1]):
+        fail(
+            "root",
+            "adb shell id did not report uid=0. "
+            + (
+                "Verity seals this Echo's system, so it is not unlocked. Unlock it with"
+                " firebreak if firebreak supports it. An Echo Studio has only a"
+                " temporary root, which a reboot ends: root it again, then run this"
+                " again."
+                if STATE.sealed
+                else "overdub needs the root adb that firebreak's Fire OS 6 unlock"
+                " leaves."
+            ),
+        )
+    ok("root", "adb runs as root")
+
+
+def check_sealed() -> None:
+    mode = VERITY_MODE.search(shell_ok("getprop ro.boot.veritymode"))
+    if not mode:
+        fail(
+            "root",
+            "Could not read ro.boot.veritymode, so whether a reboot would end this"
+            " Echo's root is unknown. Run this again.",
+        )
+    STATE.sealed = mode.group() != "disabled"
+
+
 def cleanup() -> None:
     stop_interrupts()
     STATE.timeout = CLEANUP_WAIT
     for path in STATE.temp:
         pathlib.Path(path).unlink(missing_ok=True)
+    if STATE.loop_down:
+        warn(
+            "daemon",
+            "Stopped before the new boot loop was seen running, so overdub may not be"
+            " running. Run this again.",
+        )
     if STATE.key_landed:
         warn("API key", "Stopped after the key was written and before it was shown.")
         attempt(action=discard_new_key, fix=f"rm -f {KEY}", label="API key")
@@ -424,23 +465,20 @@ def install(name: str) -> None:
     boot_script = temp_file(boot_script_for(name))
     if uvx:
         move_to_fire_os_6(serial=serial, uvx=uvx, version=version)
-    if not re.search(r"uid=0\b", shell("id")[1]):
-        fail(
-            "root",
-            "adb shell id did not report uid=0. overdub needs the root adb that"
-            " firebreak's Fire OS 6 unlock leaves.",
-        )
-    ok("root", "adb runs as root")
+    check_root()
     remove_fire_os_5_leftovers()
     install_api_key()
     remove_old_adb_key()
     install_binary(boot_script)
     install_boot_script(boot_script)
-    install_init()
-    if STATE.moved:
-        reboot_to_start(name)
+    if STATE.sealed:
+        restart_loop(name)
     else:
-        restart(name)
+        install_init()
+        if STATE.moved:
+            reboot_to_start(name)
+        else:
+            restart(name)
     print_pairing_token()
     print()
     if STATE.changed:
@@ -646,6 +684,22 @@ def interrupted(signum: int, _frame: object) -> NoReturn:
     sys.exit(128 + signum)
 
 
+def is_stopped() -> bool:
+    pid = overdub_pid()
+    return pid is not None and not pid
+
+
+def loop_pids() -> list[str] | None:
+    code, listing = shell(
+        "for p in $(pidof sh); do\n"
+        f"""  [ "$(tr '\\0' ' ' < /proc/$p/cmdline)" = "{LOOP} " ] && echo $p\n"""
+        "done 2>/dev/null; true"
+    )
+    if code != 0:
+        return None
+    return [line for line in listing.split("\n") if line.isdigit()]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -794,7 +848,12 @@ def present() -> list[str] | None:
     )[1].split("\n")
     if "swept" not in answer:
         return None
-    return [line for line in answer if line in SWEPT or line.startswith(TEMPS)]
+    return [
+        line
+        for line in answer
+        if (line in SWEPT and not (STATE.sealed and line == ADB_COPY))
+        or line.startswith(TEMPS)
+    ]
 
 
 def print_pairing_token() -> None:
@@ -981,10 +1040,14 @@ def remove_old_adb_key() -> None:
         warn(
             "adb",
             "ro.adb.secure is not 1, so tcp/5555 is a root shell with no key."
-            " The Dot was unlocked before firebreak v1.2.0 locked adb;"
-            " docs/usage.md says how to lock it.",
+            + (
+                " The next reboot ends that, with the root."
+                if STATE.sealed
+                else " The Dot was unlocked before firebreak v1.2.0 locked adb;"
+                " docs/usage.md says how to lock it."
+            ),
         )
-    if probe(f"-f {ADB_KEYS}") == "no":
+    if STATE.sealed or probe(f"-f {ADB_KEYS}") == "no":
         return
     old = remote_md5(ADB_KEYS)
     removed = ADB_KEYS
@@ -1019,13 +1082,17 @@ def report_name(*, done: str, name: str, pid: str) -> None:
         warn(
             "daemon",
             f"Running as pid {pid}, but /proc/{pid}/cmdline was unreadable, so the"
-            " running -name is unverified. Reboot if you changed it.",
+            " running -name is unverified. "
+            + ("Run this again" if STATE.sealed else "Reboot")
+            + " if you changed it.",
         )
     elif running != name:
         warn(
             "daemon",
-            f"REBOOT REQUIRED: pid {pid} runs with -name {running}, not {name}, and"
-            " restarting did not change that.",
+            ("" if STATE.sealed else "REBOOT REQUIRED: ")
+            + f"pid {pid} runs with -name {running}, not {name}, and"
+            " restarting did not change that."
+            + (" Run this again." if STATE.sealed else ""),
         )
     else:
         ok("daemon", done)
@@ -1093,6 +1160,63 @@ def restart(name: str) -> None:
         else (f"started as -name {name}, pid {new}")
     )
     report_name(done=done, name=name, pid=new)
+
+
+def restart_loop(name: str) -> None:
+    wait_for_boot()
+    old = overdub_pid()
+    if old is None:
+        fail("daemon", "adb went away before the restart check.")
+    loops = loop_pids()
+    if loops is None:
+        fail("daemon", "adb went away before the restart check.")
+    stamp = shell(f"cat {APPLIED} 2>/dev/null")[1].split("\n")
+    if (
+        old
+        and loops
+        and applied(old) in stamp
+        and not STATE.boot_changed
+        and running_name(old) == name
+    ):
+        report_name(done=f"running as -name {name}, pid {old}", name=name, pid=old)
+        return
+    STATE.changed = True
+    pending(
+        detail=f"restarting pid {old}" if old else "starting the boot loop",
+        label="daemon",
+    )
+    STATE.loop_down = True
+    if loops:
+        shell(f"kill {' '.join(loops)}")
+    old = overdub_pid() or old
+    if old:
+        shell(f"kill {old}")
+    if not wait_for(lambda: loop_pids() == [] and is_stopped(), seconds=15):
+        if loop_pids() is None or overdub_pid() is None:
+            fail("daemon", "adb went away while the running daemon was being stopped.")
+        fail(
+            "daemon",
+            "The running daemon did not stop within 15 seconds, so another was not"
+            " started beside it. Run this again.",
+        )
+    shell(
+        "echo -1000 > /proc/self/oom_score_adj\n"
+        f"setsid {LOOP} </dev/null >/dev/null 2>&1 &"
+    )
+    new = wait_for_pid(seconds=15)
+    if new is None:
+        fail("daemon", "adb went away before the start was checked.")
+    STATE.loop_down = False
+    if not new:
+        fail("daemon", f"Did NOT start. The reason is in {LOG}.")
+    wait_for(lambda: probe(f"-s {SENDKEY}") == "yes", seconds=10)
+    shell_ok(f"umask 077; echo '{applied(new)}' > {APPLIED}")
+    report_name(done=f"started as -name {name}, pid {new}", name=name, pid=new)
+    warn(
+        "root",
+        "Nothing starts overdub after a reboot or a power cut: this Echo's root ends"
+        " there. Root it again, then run this again. The keys and the settings stay.",
+    )
 
 
 def run_foreground(command: list[str], *, env: dict[str, str]) -> int:
@@ -1214,13 +1338,7 @@ def temp_file(text: str) -> str:
 def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-many-locals, too-many-statements]
     print(f"Removing overdub from {serial_number('uninstall from')}.")
     print()
-    if not re.search(r"uid=0\b", shell("id")[1]):
-        fail(
-            "root",
-            "adb shell id did not report uid=0. overdub needs the root adb that"
-            " firebreak's Fire OS 6 unlock leaves.",
-        )
-    ok("root", "adb runs as root")
+    check_root()
 
     before = present()
     if before is None:
@@ -1230,15 +1348,17 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         fail("daemon", "adb went away before the kill.")
     STATE.changed = bool(before or pid)
 
-    shell(
-        f"mount -o rw,remount /\nrm -f {INIT} {' '.join(VOICECAS)}\n"
-        "mount -o ro,remount /"
-    )
+    if not STATE.sealed:
+        shell(
+            f"mount -o rw,remount /\nrm -f {INIT} {' '.join(VOICECAS)}\n"
+            "mount -o ro,remount /"
+        )
     shell(
         f"rm -f {BOOT} {BOOT}.new {BINARY} {BINARY}.new {BINARY}.prev {TRIAL}"
         f" {FAILED} {KEY} {SENDKEY} {SENDKEY}.new-* {SENDPAIRS} {SENDPAIRS}.new-*"
         f" {SENDLAST}"
-        f" {SENDLAST}.new-* {ADB_KEYS} {ADB_COPY} {APPLIED} {VOICEID}\n"
+        f" {SENDLAST}.new-* {ADB_KEYS} {'' if STATE.sealed else ADB_COPY} {APPLIED}"
+        f" {VOICEID}\n"
         f"rm -rf {STAGE}\n"
         "rm -f /data/local/tmp/overdub /data/local/tmp/s.sh /data/local/tmp/overdub.rc"
         f" {KEYUNWRAP} {BTSPEAKER} {' '.join(JAR_CACHES)}"
@@ -1249,10 +1369,11 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         shell(f"kill {pid}")
         time.sleep(8)
     shell("stop overdub")
-    if probe("-e /system/bin/lipc-get-prop") != "no":
-        release_voice()
-    elif probe("-e /system/bin/app_process") != "no":
-        release_android_voice()
+    if not STATE.sealed:
+        if probe("-e /system/bin/lipc-get-prop") != "no":
+            release_voice()
+        elif probe("-e /system/bin/app_process") != "no":
+            release_android_voice()
 
     shell(f"rm -f {LOG}\nrmdir /data/local/bin 2>/dev/null\ntrue")
     if STATE.changed:
@@ -1272,8 +1393,12 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
             show(
                 f"STILL SUPERVISED: {LOG} came back after it was removed, so the"
                 " boot loop is still running. ps shows it as bare sh rather than"
-                " the script it runs. adb shell 'stop overdub' ends it, and so does"
-                " a reboot.",
+                " the script it runs. "
+                + (
+                    "Run this again. Do not reboot: that ends this Echo's root."
+                    if STATE.sealed
+                    else "adb shell 'stop overdub' ends it, and so does a reboot."
+                ),
                 label="supervisor",
                 sign=mark("fail"),
                 stream=sys.stderr,
@@ -1285,7 +1410,9 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
                 sign=mark("fail"),
                 stream=sys.stderr,
             )
-    if not re.search(r"^\S+ / \S+ ro[,\s]", shell("cat /proc/mounts")[1], re.MULTILINE):
+    if not STATE.sealed and not re.search(
+        r"^\S+ / \S+ ro[,\s]", shell("cat /proc/mounts")[1], re.MULTILINE
+    ):
         warn(
             "files",
             "/ did not remount read-only after removing the init service. A reboot"
@@ -1311,7 +1438,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         else:
             reason = (
                 "The kill did not take, but nothing starts it again: the boot script"
-                " and the binary are both gone, so a reboot is the end of it."
+                " and the binary are both gone. Run this again to stop it."
             )
         show(
             f"STILL RUNNING as pid {still}. {reason}",
@@ -1356,7 +1483,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
             "buttons",
             " and ".join(failed or ["The key readers"])
             + " did not come back onto the real keys. They may still read the clone"
-            " the daemon removed, burning CPU, until a reboot.",
+            " the daemon removed, burning CPU. Run this again.",
         )
     elif restarted:
         ok("buttons", " and ".join(restarted) + " restarted onto the real keys")
@@ -1383,8 +1510,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
                 "firewall",
                 f"The tcp/{port} rule is still in the INPUT chain:",
                 *[f"  {line}" for line in found],
-                "Nothing listens behind it now. It lives in the chain rather than on"
-                " disk, so a reboot clears it.",
+                "Nothing listens behind it now. Run this again to remove it.",
             )
         elif "deleted" in deleted:
             closed.append(f"tcp/{port}")
@@ -1410,8 +1536,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         warn(
             "firewall",
             f"The loopback rules for tcp/{VOICE_PORT} may still be in the chains.",
-            "Nothing listens behind them now. They live in the chain rather than on"
-            " disk, so a reboot clears them.",
+            "Nothing listens behind them now. Run this again to remove them.",
         )
     elif "deleted" in deleted:
         closed.append(f"tcp/{VOICE_PORT} on lo")
@@ -1429,7 +1554,7 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
         warn(
             "firewall",
             "Amazon's hybrid engine may still be cut off from the network.",
-            "It lives in the chain rather than on disk, so a reboot clears it.",
+            "Run this again to remove the rule that does it.",
         )
     elif "deleted" in deleted:
         closed.append("the hybrid engine's cut")
@@ -1481,6 +1606,11 @@ def uninstall() -> None:  # ruff: ignore[complex-structure, too-many-branches, t
             " it when the handshake fails."
         ),
         (
+            f"{ADB_COPY} was left alone: on this Echo it can hold the only key that"
+            " opens adb. Remove any key that was set from Home Assistant by hand."
+        )
+        if STATE.sealed
+        else (
             f"The adb keys set from Home Assistant are gone with {ADB_COPY}, so adb"
             " falls back to the system's own: it stays on, as firebreak left it, and"
             " only the computer that unlocked the Dot gets in, by its key in"

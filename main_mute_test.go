@@ -115,6 +115,32 @@ func TestADotThatCameUpUnmutedHoldsNothing(t *testing.T) {
 	}
 }
 
+func TestAMuteLiftedElsewhereLetsTheKeysGo(t *testing.T) {
+	m := &fakeMute{known: true}
+	g := newFakeGuard()
+	wireMute(t, m, func() (volumeGuard, error) { return g, nil })
+
+	setSpeakerMute(true)
+	releaseKeysIfLifted()
+	if heldGuard() == nil {
+		t.Fatal("the keys were let go while the dot is muted")
+	}
+	m.mu.Lock()
+	m.known = false
+	m.mu.Unlock()
+	releaseKeysIfLifted()
+	if heldGuard() == nil {
+		t.Fatal("the keys were let go on a level nobody could read")
+	}
+	m.mu.Lock()
+	m.known, m.on = true, false
+	m.mu.Unlock()
+	releaseKeysIfLifted()
+	if heldGuard() != nil {
+		t.Error("the keys stayed held after a slider lifted the mute, so the next press does nothing")
+	}
+}
+
 func TestMutingTwiceDoesNotSetItTwice(t *testing.T) {
 	m := &fakeMute{known: true}
 	g := newFakeGuard()

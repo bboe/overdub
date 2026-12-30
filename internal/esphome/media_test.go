@@ -1206,6 +1206,35 @@ func TestTheRouteIsPublishedAsTheStringHomeAssistantShows(t *testing.T) {
 	}
 }
 
+func TestAnInputJackNeverNamesTheOutput(t *testing.T) {
+	for _, tt := range []struct {
+		btOn, occupied, jackKnown bool
+		want                      string
+	}{
+		{false, true, true, "speaker"},
+		{false, false, false, "speaker"},
+		{true, true, true, "bluetooth"},
+	} {
+		s := testServer(t, testPSK(t))
+		stubSensors(s)
+		s.UseInputJack()
+		s.btRoute = func() (bool, bool) { return tt.btOn, true }
+		s.jack = func() (bool, bool) { return tt.occupied, tt.jackKnown }
+		for _, r := range s.readLive() {
+			switch r.key {
+			case s.keyOutput:
+				if r.text != tt.want || !r.ok {
+					t.Errorf("%+v gave %q, %v, want %q", tt, r.text, r.ok, tt.want)
+				}
+			case s.keyJackOn:
+				if r.value != boolValue(tt.occupied) || r.ok != tt.jackKnown {
+					t.Errorf("%+v gave the plug as %v, %v", tt, r.value, r.ok)
+				}
+			}
+		}
+	}
+}
+
 func TestARouteWeCannotReadStillLeavesTheVolumeWorking(t *testing.T) {
 	s := testServer(t, testPSK(t))
 	stubSensors(s)

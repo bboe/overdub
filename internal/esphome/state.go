@@ -70,6 +70,9 @@ func (s *Server) readTicked() []reading {
 			out = append(out, s.readEqualizer()...)
 		}
 		out = append(out, s.readSettings()...)
+		if s.spatial != nil {
+			out = append(out, s.readSpatial()...)
+		}
 	}
 	for _, b := range s.buttons {
 		out = append(out, reading{key: b.keyMode, text: b.mode(), ok: true, kind: kindSelect})
@@ -135,6 +138,7 @@ func (s *Server) readLive() []reading {
 		{key: s.keyVolume, value: volumes.Percent, ok: volumes.OK},
 		{key: s.keyJackOn, value: boolValue(occupied), ok: jackOK, kind: kindBinary},
 	}
+	occupied, jackOK = s.jackRoute(occupied, jackOK)
 	route, routeKnown := s.route(btOn, btOK, occupied, jackOK)
 	out = append(out, reading{key: s.keyOutput, text: route, ok: routeKnown, kind: kindTextSensor})
 	s.routeObserved(activeRoute(btOn, btOK, occupied, jackOK))

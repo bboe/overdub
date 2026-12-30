@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,24 +28,38 @@ const (
 	dialogMoved = ",validTransition=true"
 	puffinTag   = "PuffinApp"
 	galactusTag = "GALACTUS"
+	androidTag  = "MediaFocusControl"
 
 	musicChannel = "Content"
 	speech       = "SpeechSynthesizer"
 	interfaceKey = "interface="
+
+	alertsClient = ".alexa.alerts."
+	focusGain    = "1" // AUDIOFOCUS_GAIN
 )
 
-func focusArgv(from time.Time) []string {
+var androidFocus = regexp.MustCompile(`: +AudioFocus +(request|abandon)AudioFocus\(\) from uid/pid \d+/(\d+) clientId=(\S+)(?: req=(\d))?`)
+
+func (w *FocusWatcher) argv(from time.Time) []string {
 	since := fmt.Sprintf("%d.%03d", from.Unix(), from.Nanosecond()/int(time.Millisecond))
-	return []string{"/system/bin/logcat", "-T", since, "-v", "threadtime", "-s", puffinTag, galactusTag}
+	argv := []string{"/system/bin/logcat", "-T", since, "-v", "threadtime", "-s"}
+	if w.Android {
+		return append(argv, androidTag)
+	}
+	return append(argv, puffinTag, galactusTag)
 }
 
 type focusHolder struct {
+	channel  string
 	executor string
 	iface    string
+	pid      string
 	until    time.Time
 }
 
 type FocusWatcher struct {
+	Android bool
+
 	OnLevel func(percent int)
 	OnMusic func(playing bool)
 	OnSound func(channel string)
@@ -70,7 +85,7 @@ func (w *FocusWatcher) clock() time.Time {
 
 func (w *FocusWatcher) Run() {
 	go w.sweep()
-	keepFollowing("focus watcher", focusArgv, w.line, w.reset)
+	keepFollowing("focus watcher", w.argv, w.line, w.reset)
 }
 
 func (w *FocusWatcher) sweep() {
@@ -84,6 +99,10 @@ func (w *FocusWatcher) read(r io.Reader) error {
 }
 
 func (w *FocusWatcher) line(line string) {
+	if w.Android {
+		w.android(line)
+		return
+	}
 	if pid := pidOf(line); pid != "" {
 		w.mu.Lock()
 		was := w.pid
@@ -125,6 +144,31 @@ func (w *FocusWatcher) line(line string) {
 		state, _, _ := strings.Cut(line[i+len(speechMark):], ",")
 		w.speaking(strings.TrimSpace(state) == "PLAYING")
 	}
+}
+
+func (w *FocusWatcher) android(line string) {
+	m := androidFocus.FindStringSubmatch(line)
+	if m == nil {
+		return
+	}
+	pid, client, gain := m[2], m[3], m[4]
+	h := focusHolder{channel: "Dialog", iface: speech, pid: pid, until: w.clock().Add(holdFor)}
+	switch {
+	case gain == focusGain:
+		h.channel, h.iface, h.until = musicChannel, "", time.Time{}
+	case strings.Contains(client, alertsClient):
+		h.channel, h.iface = "Alert", ""
+	}
+	w.change(func() {
+		if m[1] == "abandon" {
+			delete(w.holders, client)
+			return
+		}
+		if w.holders == nil {
+			w.holders = map[string]focusHolder{}
+		}
+		w.holders[client] = h
+	})
 }
 
 func (w *FocusWatcher) galactus(line string) {
@@ -215,7 +259,7 @@ func (w *FocusWatcher) acquire(channel, executor, iface string) {
 		if w.holders == nil {
 			w.holders = map[string]focusHolder{}
 		}
-		w.holders[channel] = focusHolder{executor: executor, iface: iface, until: until}
+		w.holders[channel] = focusHolder{channel: channel, executor: executor, iface: iface, until: until}
 	})
 }
 
@@ -258,10 +302,10 @@ func (w *FocusWatcher) expire() {
 	var dropped []string
 	w.change(func() {
 		now := w.clock()
-		for channel, h := range w.holders {
-			if !h.until.IsZero() && now.After(h.until) {
-				delete(w.holders, channel)
-				dropped = append(dropped, channel)
+		for held, h := range w.holders {
+			if !h.until.IsZero() && now.After(h.until) || h.pid != "" && !w.running(h.pid) {
+				delete(w.holders, held)
+				dropped = append(dropped, h.channel)
 			}
 		}
 	})
@@ -294,11 +338,11 @@ func (w *FocusWatcher) change(mutate func()) {
 
 	w.mu.Lock()
 	mutate()
-	level := fullPercent
-	for channel := range w.holders {
-		level = min(level, percentFor(channel))
+	level, music := fullPercent, false
+	for _, h := range w.holders {
+		level = min(level, percentFor(h.channel))
+		music = music || h.channel == musicChannel
 	}
-	_, music := w.holders[musicChannel]
 	sound := soundOf(w.holders)
 	was, wasMusic, wasSound := w.level, w.music, w.sound
 	if was == 0 {
@@ -320,11 +364,11 @@ func (w *FocusWatcher) change(mutate func()) {
 
 func soundOf(holders map[string]focusHolder) string {
 	for _, channel := range []string{"Alert", "Communications", "Dialog", musicChannel} {
-		h, ok := holders[channel]
-		if !ok || channel == "Dialog" && h.iface != speech {
-			continue
+		for _, h := range holders {
+			if h.channel == channel && (channel != "Dialog" || h.iface == speech) {
+				return strings.ToLower(channel)
+			}
 		}
-		return strings.ToLower(channel)
 	}
 	return ""
 }
