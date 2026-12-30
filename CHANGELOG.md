@@ -29,6 +29,12 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   They stayed silent until the daemon restarted.
 - Sendspin on a Bluetooth speaker no longer plays about 0.2 seconds before other
   players. Set back any output delay that made up for it.
+- Sendspin on an Echo (2nd Generation) no longer plays about 26 ms after other
+  players. Set back any output delay that made up for this or the next 2.
+- Sendspin through the audio jack of an Echo (2nd Generation) or an Echo Dot (2nd
+  and 3rd Generation) no longer plays about 20 ms before other players.
+- Sendspin on an Echo (2nd Generation) and an Echo Dot (2nd and 3rd Generation)
+  no longer plays a 44.1 kHz stream another 17 ms late.
 
 ## [0.5.2] - 2026-12-28
 

@@ -30,6 +30,7 @@ type Chime struct {
 	done   chan struct{}
 	closed bool
 	output *outputFinder
+	lagMS  func(rate int) int
 	cut    float64
 	clip   atomic.Uint64
 	opened bool
@@ -38,7 +39,7 @@ type Chime struct {
 	retry  time.Time
 }
 
-func NewChime() (*Chime, error) {
+func NewChime(lagMS func(rate int) int) (*Chime, error) {
 	if !open.CompareAndSwap(false, true) {
 		return nil, errors.New("audio: a chime is already open, and the player is process-wide")
 	}
@@ -58,6 +59,7 @@ func NewChime() (*Chime, error) {
 		clips:  clips,
 		errs:   errs,
 		output: newOutputFinder(),
+		lagMS:  lagMS,
 		stop:   make(chan struct{}),
 		done:   make(chan struct{}),
 	}
@@ -318,7 +320,7 @@ func (c *Chime) ahead() (Point, error) {
 		return Point{}, errors.New("audio: nothing of ours is playing, so the queue the" +
 			" output reports is somebody else's")
 	}
-	st, err := outputStatus(socketsPath, int64(C.audio_a2dp_ms()), int64(C.audio_pipe_ms()),
+	st, err := outputStatus(socketsPath, int64(C.audio_a2dp_ms()), int64(C.audio_pipe_ms()), int64(c.lagMS(c.rate)),
 		func() string { return c.output.find(time.Now()) })
 	if err != nil {
 		return Point{}, err

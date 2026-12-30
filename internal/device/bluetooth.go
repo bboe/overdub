@@ -51,6 +51,12 @@ func BluetoothRouted() (connected, known bool) {
 	return outputBluetooth(output)
 }
 
+func JackRouted() bool {
+	volume.mu.Lock()
+	defer volume.mu.Unlock()
+	return strings.HasPrefix(volume.output, "AUX##")
+}
+
 func outputBluetooth(output string) (connected, known bool) {
 	kind, _, ok := strings.Cut(output, "##")
 	if !ok {

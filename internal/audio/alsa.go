@@ -30,6 +30,7 @@ const (
 type pcmStatus struct {
 	State  string
 	Delay  int64
+	lag    int64
 	Owner  int
 	bursty bool
 
@@ -180,7 +181,7 @@ func outputRate(sockets string) int {
 	return ChimeRate
 }
 
-func outputStatus(sockets string, a2dpMS, pipeMS int64, status func() string) (pcmStatus, error) {
+func outputStatus(sockets string, a2dpMS, pipeMS, lagMS int64, status func() string) (pcmStatus, error) {
 	if overBluetooth(sockets) {
 		return pcmStatus{State: "RUNNING", Delay: a2dpMS * ChimeRate / 1000, bursty: true, bluetooth: true}, nil
 	}
@@ -189,9 +190,10 @@ func outputStatus(sockets string, a2dpMS, pipeMS int64, status func() string) (p
 		return pcmStatus{}, errors.New("audio: no playback device the mixer owns is running")
 	}
 	st, err := readStatus(path)
-	if err == nil && pipeMS > 0 && st.Delay >= 0 {
+	if err == nil && st.Delay >= 0 {
 		st.Delay += pipeMS * ChimeRate / 1000
-		st.bursty = true
+		st.lag = lagMS * ChimeRate / 1000
+		st.bursty = pipeMS > 0
 	}
 	return st, err
 }
@@ -201,6 +203,7 @@ const aheadCeiling = ChimeRate
 type Point struct {
 	Ahead  int64
 	At     time.Time
+	Lag    time.Duration
 	Bursty bool
 
 	Bluetooth bool
@@ -220,9 +223,9 @@ func point(pending int64, st pcmStatus, at time.Time, rate int) (Point, error) {
 			" been written to it, and a delay below zero is not a measurement", st.Delay)
 	}
 	if st.Delay <= aheadCeiling {
-		ahead := pending + st.Delay*int64(rate)/ChimeRate
+		ahead := pending + (st.Delay+st.lag)*int64(rate)/ChimeRate
 		if ahead >= 0 && ahead <= int64(rate)*aheadCeiling/ChimeRate {
-			return Point{Ahead: ahead, At: at, Bursty: st.bursty, Bluetooth: st.bluetooth}, nil
+			return Point{Ahead: ahead, At: at, Lag: frameTime(ChimeRate, st.lag), Bursty: st.bursty, Bluetooth: st.bluetooth}, nil
 		}
 	}
 	return Point{}, fmt.Errorf("audio: the player claims to hold %d frames at %d Hz and the"+

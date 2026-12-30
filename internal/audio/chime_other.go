@@ -6,7 +6,7 @@ import "errors"
 
 type Chime struct{}
 
-func NewChime() (*Chime, error) {
+func NewChime(func(rate int) int) (*Chime, error) {
 	return nil, errors.New("audio: built without the mixer, which needs GOOS=android")
 }
 

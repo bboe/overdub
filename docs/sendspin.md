@@ -542,6 +542,8 @@ buffer and keeps it open. Each reaches the player and the session.
   a track's native sample rate and avoid resampling"). Neither `aiosendspin`
   nor Music Assistant does, and on this Dot it would save nothing: a track at
   the other rate is converted once either way.
+- biscuit, donut and radar play a 44.1 kHz stream about 17 ms late, so that much
+  is counted (docs/audio.md).
 - Not 44.1 kHz everywhere. The speaker would then resample every stream, and a
   48 kHz source twice.
 - The output is read every 2.5 seconds (`outputEvery`), about 1 ms a read.

@@ -1403,6 +1403,50 @@ func TestAChangeOfOutputWhileAnchoringStartsTheReadingsOver(t *testing.T) {
 	}
 }
 
+func TestAChangeOfLagMovesAPlayingStreamAtOnce(t *testing.T) {
+	const speaker, jack = 26 * time.Millisecond, -20 * time.Millisecond
+	for _, tt := range []struct{ from, to time.Duration }{{speaker, jack}, {jack, speaker}} {
+		s := quiet()
+		now := time.Now()
+		s.first = now.Add(-anchorSettle)
+		at := func(lag time.Duration) Point { return Point{At: now.Add(lag), Lag: lag} }
+		for range anchorTake {
+			s.observe(at(tt.from))
+		}
+		if !s.origin.Equal(now.Add(tt.from)) || s.jump {
+			t.Fatalf("the stream was placed at %s, want %s", s.origin.Sub(now), tt.from)
+		}
+		s.queue = []queued{{eased: true}}
+		s.observe(at(tt.to))
+		if !s.origin.Equal(now.Add(tt.to)) || !s.jump || s.queue[0].eased {
+			t.Errorf("a cable moved the lag from %s to %s and the mapping went to %s, jump %v: under"+
+				" anchorSlip nothing else ever corrects it", tt.from, tt.to, s.origin.Sub(now), s.jump)
+		}
+		s.jump = false
+		for range 3 * slipRuns {
+			s.observe(at(tt.to))
+		}
+		if !s.origin.Equal(now.Add(tt.to)) || s.jump || s.slips != 0 {
+			t.Errorf("the same lag moved the stream again, to %s", s.origin.Sub(now))
+		}
+	}
+}
+
+func TestAChangeOfLagWhileAnchoringStartsTheReadingsOver(t *testing.T) {
+	s := quiet()
+	now := time.Now()
+	s.first = now.Add(-anchorSettle)
+	for range anchorTake - 1 {
+		s.observe(Point{At: now.Add(26 * time.Millisecond), Lag: 26 * time.Millisecond})
+	}
+	for range anchorTake {
+		s.observe(Point{At: now.Add(-20 * time.Millisecond), Lag: -20 * time.Millisecond})
+	}
+	if !s.anchored || !s.origin.Equal(now.Add(-20*time.Millisecond)) {
+		t.Errorf("readings with 2 lags placed the stream at %s", s.origin.Sub(now))
+	}
+}
+
 func TestARunOfSlipsDoesNotCarryAcrossAnOutputChange(t *testing.T) {
 	s := quiet()
 	now := time.Now()

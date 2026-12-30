@@ -260,7 +260,7 @@ func TestBluetoothTakesTheA2DPDelayWhateverThePCMSays(t *testing.T) {
 		filepath.Join(t.TempDir(), "gone"),
 	} {
 		want := pcmStatus{State: "RUNNING", Delay: 231 * ChimeRate / 1000, bursty: true, bluetooth: true}
-		st, err := outputStatus(sockets, 231, 0, func() string { return pcm })
+		st, err := outputStatus(sockets, 231, 0, 0, func() string { return pcm })
 		if err != nil || st != want {
 			t.Errorf("over Bluetooth the output read %+v, %v; want %+v", st, err, want)
 		}
@@ -278,7 +278,7 @@ func TestAReadingSaysWhetherItsOutputTakesAudioInBursts(t *testing.T) {
 }
 
 func TestAReadingSaysWhetherItIsOverBluetooth(t *testing.T) {
-	st, err := outputStatus(writeFile(t, "unix", socketsA2DP), 257, 120, func() string { return "" })
+	st, err := outputStatus(writeFile(t, "unix", socketsA2DP), 257, 120, 0, func() string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,10 +292,23 @@ func TestAReadingSaysWhetherItIsOverBluetooth(t *testing.T) {
 	}
 }
 
+func TestALagIsCountedOffBluetoothAndIsNotBursty(t *testing.T) {
+	pcm := writeFile(t, "pcm", "state: RUNNING\ndelay       : 1216\n")
+	for sockets, want := range map[string]pcmStatus{
+		socketsIdle: {State: "RUNNING", Delay: 1216, lag: 17 * ChimeRate / 1000},
+		socketsA2DP: {State: "RUNNING", Delay: 231 * ChimeRate / 1000, bursty: true, bluetooth: true},
+	} {
+		st, err := outputStatus(writeFile(t, "unix", sockets), 231, 0, 17, func() string { return pcm })
+		if err != nil || st.Delay != want.Delay || st.lag != want.lag || st.bursty != want.bursty || st.bluetooth != want.bluetooth {
+			t.Errorf("read %+v, %v; want %+v", st, err, want)
+		}
+	}
+}
+
 func TestThePipeIsAddedToTheJacksDelayAlone(t *testing.T) {
 	read := func(sockets, status string, pipe int64) pcmStatus {
 		t.Helper()
-		st, err := outputStatus(writeFile(t, "unix", sockets), 257, pipe, func() string { return writeFile(t, "pcm", status) })
+		st, err := outputStatus(writeFile(t, "unix", sockets), 257, pipe, 0, func() string { return writeFile(t, "pcm", status) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -304,6 +317,11 @@ func TestThePipeIsAddedToTheJacksDelayAlone(t *testing.T) {
 	jack := "state: RUNNING\ndelay       : 1216\n"
 	if st := read(socketsIdle, jack, 120); st.Delay != 1216+120*ChimeRate/1000 || !st.bursty || st.bluetooth {
 		t.Errorf("the jack read %+v, want the pipe counted and the reading bursty", st)
+	}
+	pcm := writeFile(t, "pcm", jack)
+	if st, err := outputStatus(writeFile(t, "unix", socketsIdle), 257, 120, -70, func() string { return pcm }); err != nil ||
+		st.Delay != 1216+120*ChimeRate/1000 || st.lag != -70*ChimeRate/1000 || !st.bursty {
+		t.Errorf("a lag below zero read %+v, %v; want the pipe and the lag counted and the reading bursty", st, err)
 	}
 	if st := read(socketsIdle, jack, 0); st.Delay != 1216 || st.bursty {
 		t.Errorf("a player with no pipe read %+v", st)
@@ -318,11 +336,11 @@ func TestThePipeIsAddedToTheJacksDelayAlone(t *testing.T) {
 
 func TestWithoutBluetoothThePCMStatusDecides(t *testing.T) {
 	sockets := writeFile(t, "unix", socketsIdle)
-	st, err := outputStatus(sockets, 231, 0, func() string { return writeFile(t, "idle", idleStatus) })
+	st, err := outputStatus(sockets, 231, 0, 0, func() string { return writeFile(t, "idle", idleStatus) })
 	if err != nil || st.running() {
 		t.Errorf("the speaker's idle PCM read %+v, %v; want it not running", st, err)
 	}
-	if _, err := outputStatus(sockets, 231, 0, func() string { return filepath.Join(t.TempDir(), "gone") }); err == nil {
+	if _, err := outputStatus(sockets, 231, 0, 0, func() string { return filepath.Join(t.TempDir(), "gone") }); err == nil {
 		t.Error("a missing status file was not reported with no speaker connected")
 	}
 }
@@ -397,7 +415,7 @@ func TestTheOutputIsRescannedAtMostEveryTenthOfASecond(t *testing.T) {
 func TestOverBluetoothTheMixersPCMIsNotLookedFor(t *testing.T) {
 	sockets := writeFile(t, "unix", "Num RefCount Protocol Flags Type St Inode Path\n"+
 		"00000000: 00000003 00000000 00000000 0001 03 1 @/data/misc/bluedroid/.a2dp_data\n")
-	st, err := outputStatus(sockets, 231, 0, func() string {
+	st, err := outputStatus(sockets, 231, 0, 0, func() string {
 		t.Error("the PCM was looked for over A2DP, where no codec PCM runs and the scan is thrown away")
 		return ""
 	})
@@ -446,5 +464,18 @@ func TestAudioFlingerOwnsTheOutputWhereAmazonsMixerIsMissing(t *testing.T) {
 	}
 	if got := outputOwner(mixer); got != mixer {
 		t.Errorf("with a mixer the output's owner is %q, want %q", got, mixer)
+	}
+}
+
+func TestALagMovesTheReadingAndIsCarriedWithIt(t *testing.T) {
+	for _, rate := range []int{BluetoothRate, ChimeRate} {
+		for _, ms := range []int64{-20, 0, 43} {
+			st := pcmStatus{State: "RUNNING", Delay: 480, lag: ms * ChimeRate / 1000}
+			pt, err := point(3840, st, time.Now(), rate)
+			want := 3840 + (10+ms)*int64(rate)/1000
+			if err != nil || pt.Ahead != want || pt.Lag != time.Duration(ms)*time.Millisecond {
+				t.Errorf("at %d Hz a lag of %d ms read %+v, %v; want %d frames ahead", rate, ms, pt, err, want)
+			}
+		}
 	}
 }

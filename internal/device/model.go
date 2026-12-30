@@ -16,6 +16,22 @@ func Board() string {
 
 func HasSpeaker(board string) bool { return board != "cupcake" }
 
+func OutputLagMS(board string, rate int, jack bool) int {
+	if board != "biscuit" && board != "donut" && board != "radar" {
+		return 0
+	}
+	lag := 0
+	if jack {
+		lag = -20
+	} else if board == "radar" {
+		lag = 26
+	}
+	if rate == 44100 {
+		lag += 17
+	}
+	return lag
+}
+
 func ModelName(board string) string {
 	if name, ok := models[board]; ok {
 		return name

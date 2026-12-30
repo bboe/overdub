@@ -86,7 +86,43 @@ every client into it. Alexa is one of those clients.
 - `rest` waits up to `drainWait` (250 ms) for the queue to empty before closing,
   so a sound's last 80 ms is not cut off.
 - A stream to the mixer at 44.1 kHz played cleanly on the 48 kHz speaker: the
-  mixer converts the rate.
+  mixer converts the rate. On a donut it then plays late, and nothing reports
+  it: 11 of 12 starts were 16 to 19 ms behind another Echo playing 48 kHz, and 1
+  was 29. So `OutputLagMS` takes the stream's rate too, and counts 17 ms there.
+  8 starts were then between 5 ms behind and 1 ahead, 7 of them within 2.2 ms.
+  At 48 kHz, 8 starts beside them were between 4 ahead and 7 behind. Over
+  Bluetooth it counts nothing.
+- A biscuit does the same: beside a donut playing 48 kHz, 7 of 10 starts were 21
+  to 24 ms behind, and 3 were 11 to 17. In a later run its 44.1 kHz starts were
+  18 ms behind its own at 48 kHz. So a run moves the figure by several ms, and 17
+  is counted here too, for the same mixer. Then, in 1 run, 4 starts at 44.1 kHz
+  were 6 to 7 ms ahead of a donut at 48 kHz, as its 48 kHz starts were (5 to 6).
+  With both at 44.1 kHz it was 1 to 3 behind.
+- radar is late at both rates: 24 to 28 ms behind a donut at 48 kHz, the medians
+  of 2 runs with a reboot between, and 38 to 47 at 44.1. `OutputLagMS` counts 26,
+  and 17 more at 44.1 kHz. In 2 runs the medians were then between 9 ahead of the
+  donut and 3 behind, and within 2 ms of a biscuit. 1 start of 56 was 50 behind.
+  biscuit and radar share their hardware, but not `libasp.so`, the mixer or the
+  audio HAL.
+- The jack plays before the speakers on all 3, so `OutputLagMS` takes 20 off
+  there, and does not count radar's 26. Each jack was recorded by cable, beside
+  the speakers of the other 2 at a microphone. The medians were 19 and 20 ahead
+  on biscuit, 20 and 27 on radar, and 18 and 20 on donut, at both rates: the 17
+  ms holds on the jack too. With the 20 counted, donut's 8 starts were between 5
+  ahead and 5 behind. The other 2 were not measured again.
+- Amazon's own multi-room delays agree only in part.
+  `/system/etc/whad/btdevice.db.json` has a `skewMs` for each output, lower when
+  it plays later:
+
+  | model | speaker | jack |
+  |---|---|---|
+  | biscuit | -0.436 | 20.166 |
+  | donut | 12.145 | 35.949 |
+  | radar | -35.118 | 20.467 |
+
+  Against biscuit's speaker, the jacks of biscuit and radar agree within 2 ms,
+  and radar's speaker is 9 off. Both of donut's are 13 to 16 off, though the
+  difference between them agrees within 4. So the figures here are ours, not Amazon's.
 
 ### OpenSL ES, on cupcake
 
@@ -176,9 +212,9 @@ every client into it. Alexa is one of those clients.
   writer was under OpenSL.
 - A Sendspin stream from Music Assistant, 44 seconds, read the player 133 ms
   ahead of the speaker and dropped nothing late; Fire OS 5 read 131 to 144 ms.
-- That depth is our queue plus the PCM's `delay`. It does not count anything the
-  mixer holds between taking a block and writing it to the PCM, so a similar
-  figure does not show the Dot in sync. By microphone, a biscuit and a donut on
+- That depth is our queue plus the PCM's `delay` and `OutputLagMS`. It does not
+  count anything else the mixer holds between taking a block and writing it to
+  the PCM, so a similar figure does not show the Dot in sync. By microphone, a biscuit and a donut on
   their own speakers played 3 and 6 ms apart.
 - The rest of this page's timing was measured on Fire OS 5 and has not been
   repeated through the mixer, except the 231 ms for Bluetooth.
@@ -361,7 +397,16 @@ one at a time, as there is one player.
 - The reading swings about **22 ms** out and back, about 2 blocks of queue, and
   a swing can hold for **657 ms**. A 20 ms threshold fired on that alone.
 - The anchor cannot drift except through 3.9 ppm, 0.7 ms over a 3-minute track:
-  the queue paces output at the DAC rate. Only a large starve invalidates it.
+  the queue paces output at the DAC rate. Only a large starve or a change of
+  `OutputLagMS` invalidates it.
+- A cable plugged in or pulled during a stream changes `OutputLagMS` by 20 or 46
+  ms, under `anchorSlip`. So each reading carries the lag it counts, and the
+  mapping moves by the difference at the first reading with a new one. While the
+  route cannot be read, the last one known holds.
+- On donut, 2 pulls and 1 plug during a stream each also stalled the output by 61
+  to 69 ms, so the stream was placed again as well. Sound came back within about
+  a second, with the jack within 8 ms of the speaker, on a server that sends
+  chunks of 4,608 frames. biscuit and radar were not tried.
 - At 50 ms it has not fired: 0 corrections across 3 Dots playing one stream for
   about 10 minutes. It stays because a real slip is silent.
 - `deadBand` is **5 ms**; the spec suggests about 100 us. At 100 us the

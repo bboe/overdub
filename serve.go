@@ -312,7 +312,7 @@ func serve(flags config) error {
 		os.Exit(0)
 	}()
 
-	chime, err := audio.NewChime()
+	chime, err := audio.NewChime(func(rate int) int { return device.OutputLagMS(deviceBoard, rate, device.JackRouted()) })
 	if err != nil {
 		log.Printf("warning: %v; presses will be silent", err)
 		chime = nil
