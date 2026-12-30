@@ -132,10 +132,10 @@ every client into it. Alexa is one of those clients.
   ahead of the speaker and dropped nothing late; Fire OS 5 read 131 to 144 ms.
 - That depth is our queue plus the PCM's `delay`. It does not count anything the
   mixer holds between taking a block and writing it to the PCM, so a similar
-  figure does not show the Dot in sync. Sync against another player has not
-  been measured by ear on Fire OS 6.
+  figure does not show the Dot in sync. By microphone, a biscuit and a donut on
+  their own speakers played 3 and 6 ms apart.
 - The rest of this page's timing was measured on Fire OS 5 and has not been
-  repeated through the mixer.
+  repeated through the mixer, except the 231 ms for Bluetooth.
 
 ## Latency is process startup, not hardware
 
@@ -257,7 +257,7 @@ empty.
 - The HAL's `delay` counts 48 kHz frames whatever the stream's rate, and
   `a2dpDelay` is kept in the same frames. `point` converts both into the
   player's frames. Unconverted, a 44.1 kHz stream is placed about 5 ms off on
-  the speaker and 36 ms off over Bluetooth.
+  the speaker and 20 ms off over Bluetooth.
 
 ## Playing audio at a time somebody else chose
 
@@ -340,12 +340,20 @@ one at a time, as there is one player.
   status.
 - The socket is checked before the PCM. A sound mirrored to the speaker can
   leave the PCM running while ours goes over the air.
-- The depth over Bluetooth is our queue plus `a2dpDelay`, 407 ms. Android
-  reports 258 ms for the A2DP output: its 2,560-frame buffer at 44.1 kHz plus a
-  flat 200 ms. A JBL Go 3 measured 149 ms more, against Dots on their own
-  speakers.
-- That figure belongs to one speaker model. The output delay can trim another
-  one, and it applies on every route.
+- The depth over Bluetooth is our queue plus `a2dpDelay`, 231 ms, measured with
+  a JBL Go 3 and one microphone at about an equal distance from both players:
+  - With 407, a donut played 185, 199 and 202 ms before a second Echo, one 13
+    to 24 ms behind a donut on its own speaker. With 231 it was 16, 21 and 23
+    ms before, so in step with its own speaker.
+  - With 231, a biscuit played 4, 5 and 10 ms before a donut on its own
+    speaker. On its own speaker the same biscuit was 3 and 6 ms before it.
+- The 407 was measured on Fire OS 5, through AudioFlinger, and outlived the
+  move to Amazon's mixer.
+- radar is not measured. The 3 models share `libmixerAPI.so`, but each has its
+  own `mixer` and Bluetooth stack.
+- That figure belongs to one speaker model: a speaker's own buffer is part of
+  it. The output delay can only make another one earlier, and it applies on
+  every route.
 - The mixer pulls the A2DP output about every 66 ms, irregularly: 4 to 5, 7,
   or 11 to 12 blocks at a time. One reading lands anywhere in about 100 ms of
   that cycle. The mean of 50 readings holds within 2 ms, and the readings
@@ -363,8 +371,8 @@ one at a time, as there is one player.
 - Easing is 1 frame per chunk: 0.83 ms a second with Music Assistant's
   1,200-frame chunks. Eased instead of jumped, a 25 ms first correction took
   28 seconds, heard as doubling in a group.
-- Measured with a microphone against chirps scheduled on one server clock, 6
-  fresh starts: the JBL settled at a median of 2.9 ms from a Dot on its
+- On Fire OS 5, with 407, measured with a microphone against chirps scheduled on
+  one server clock, 6 fresh starts: the JBL settled at a median of 2.9 ms from a Dot on its
   speaker, from -2.7 to +14.9 ms, about 2 seconds in. Over 2 minutes it moved
   about 3 ms.
 - A settle 11 ms off held for 20 seconds with the readings agreeing with it,
@@ -374,7 +382,7 @@ one at a time, as there is one player.
   moved one Dot's clock 17 ms in 30 seconds, which the stream then eased.
 - A change of output drops the mapping and any readings toward one, and the
   next 5 readings anchor it again, without the 100 ms settle a new stream
-  waits. The depth moves by about 330 ms.
+  waits. The depth moves by about 170 ms.
 - **Within one stream, switching back to the speaker is not handled.** The
   speaker's output had been idle, and the re-anchor read 82 ms against a warm
   141. The mapping was then placed again 3 times in 15 seconds, and the stream

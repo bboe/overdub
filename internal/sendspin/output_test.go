@@ -227,7 +227,7 @@ func TestADotOnBluetoothDeclaresTheLongerLeadWithItsRate(t *testing.T) {
 	if p.RequiredLeadTimeMS != 1100 {
 		t.Errorf("asking for %d Hz the dot declared a %d ms lead, want 1100: the new"+
 			" stream is stamped from the lead the server holds when it opens, and a"+
-			" Bluetooth output is about 430 ms deep", BluetoothRate, p.RequiredLeadTimeMS)
+			" Bluetooth output is about 300 ms deep", BluetoothRate, p.RequiredLeadTimeMS)
 	}
 	if p.MinBufferMS != 900 {
 		t.Errorf("asking for %d Hz the dot declared a %d ms buffer, want 900: a live"+

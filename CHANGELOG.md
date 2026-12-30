@@ -20,6 +20,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The chime, clips and Sendspin work again after Amazon's sound mixer restarts.
   They stayed silent until the daemon restarted.
+- Sendspin on a Bluetooth speaker no longer plays about 0.2 seconds before other
+  players. Set back any output delay that made up for it.
 
 ## [0.5.2] - 2026-12-28
 

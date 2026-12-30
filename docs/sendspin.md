@@ -316,6 +316,9 @@ Dot, activated with no role over the Sentinel and stayed connected.
   With a JBL Go 3 the player read 429 to 494 ms ahead of the speaker, where
   the Dot's own speaker reads 131 to 144 ms. The mapping then needs its settle
   as well, so a new stream needs about 650 ms of lead.
+- Those figures, and the ones below, were read with 407 ms added for A2DP. It is
+  231 now, and 3 starts on biscuit read 302 ms. So a new stream needs about 176
+  ms less lead than they say. The lead and the buffer have not been cut.
 - At a lead of 350, 500 governs. Across 8 streams the first chunk came 390 to
   476 ms before it was due, and once 26 ms after: the server spends about 25 to
   110 ms before the first chunk goes out. `aiosendspin` stamps it
@@ -555,7 +558,7 @@ buffer and keeps it open. Each reaches the player and the session.
   `stream/request-format`: the new `stream/start` came 163 to 349 ms after the
   request, 3 times. At a lead of 350, before "Over
   Bluetooth", connecting the speaker lost about 0.3 seconds of audio, about what
-  a change of output costs the mapping on its own (330 ms), and disconnecting it
+  a change of output then cost the mapping on its own (330 ms), and disconnecting it
   about 1 second (docs/audio.md).
 - `TestInteropStreamsAt44kToADotThatAsks` runs the request against the
   reference server: the stream arrives as 44.1 kHz FLAC, 2 seconds of it about
@@ -1074,8 +1077,8 @@ Each is refused, and each has a test that fails without it.
   scheduled 0.3 seconds apart on one server clock, a matched filter on the
   recording. 2 Dots on their speakers played 4.5 ms apart, within 0.5 ms over
   20 seconds.
-- A Dot playing through a JBL Go 3 settled a median 2.9 ms from a Dot on its
-  speaker, and within 15 ms; docs/audio.md has the Bluetooth path.
+- On Fire OS 5, a Dot playing through a JBL Go 3 settled a median 2.9 ms from a
+  Dot on its speaker, and within 15 ms; docs/audio.md has the Bluetooth path.
 - Two Dots test that the offset is the same on every unit. A Dot against
   another player tests that it is right.
 - By ear: within about 5 ms sounds like one speaker, 5 to 20 ms combs, past

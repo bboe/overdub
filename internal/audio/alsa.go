@@ -23,7 +23,7 @@ const (
 	socketsPath    = "/proc/net/unix"
 	a2dpDataSocket = "@/data/misc/bluedroid/.a2dp_data"
 	socketLinked   = "03"
-	a2dpDelay      = 407 * ChimeRate / 1000
+	a2dpDelay      = 231 * ChimeRate / 1000
 	BluetoothRate  = 44100
 )
 
