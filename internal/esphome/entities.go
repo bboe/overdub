@@ -283,6 +283,9 @@ func (s *Server) listEntities(conn *conn) error {
 	if err := s.listEqualizer(conn); err != nil {
 		return err
 	}
+	if err := s.listSettings(conn); err != nil {
+		return err
+	}
 
 	for _, b := range s.buttons {
 		var mode pb

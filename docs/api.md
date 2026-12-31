@@ -92,6 +92,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
 | equalizer | `lipc-get-prop` | 1 fork, 80 ms | minute, subscribed |
+| Alexa's 4 settings | `lipc-get-prop` | 4 forks, 80 ms each | minute, subscribed |
 | button modes | held in memory | -- | minute |
 | adb rule | `/proc/net/tcp`, then `iptables -C` | 1 fork if open | minute |
 | adb keys | `/adb_keys` and `/data/misc/adb/adb_keys` | 2 reads | minute, subscribed |
@@ -141,8 +142,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   client whose grandchild held the pipe took 30 seconds without that.
 - The poll is serial, so a tick spends its forks in sequence. On Fire OS 5 the
   heavy tick's 2 came to 2.4 seconds against 2.5. On Fire OS 6 neither live
-  tick forks. `main_test.go` holds the sum of the registration, Bluetooth and
-  the equalizer against the minute.
+  tick forks. `main_test.go` holds the sum of the
+  registration, Bluetooth, the equalizer and Alexa's settings against the minute.
 - The budget and the command are variables so a test can shrink the wait and
   substitute a command that never answers.
 - `PollLive` reads nothing while nobody is subscribed: nobody would see it.
@@ -873,6 +874,37 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   and the next set carries the last level of each band. Each set is one line in
   the log, not each command, so a drag does not spend the peer log's minute.
 - cupcake has no LIPC, so it lists none.
+
+## Alexa's settings
+
+- 4 properties of `com.amazon.puffin`, each an integer that `lipc-get-prop`
+  reads and `lipc-set-prop` writes. They are on biscuit, donut and radar.
+
+| entity | property |
+|---|---|
+| `switch.<name>_do_not_disturb` | `DoNotDisturb` |
+| `switch.<name>_start_of_request_sound` | `StartOfRequest` |
+| `switch.<name>_end_of_request_sound` | `EndOfRequest` |
+| `number.<name>_alarm_and_timer_volume` | `AlertVolume` |
+
+- Alexa owns all 4. A write changes her own setting, she tells Amazon, and she
+  keeps it across a restart and a reboot. So nothing here needs the relay or a
+  property of the daemon's own.
+- **An `AlertVolume` of 0 mutes the Echo.** audiod sent `MuteChanged 1` with it,
+  and `MuteChanged 0` at the next level above 0. So the slider starts at 1. Alexa
+  holds a level over 100 to 100.
+- No LIPC event tells of the first 3. For each change PuffinApp logs the event
+  she sends Amazon, under the logcat tag `HR-RouterActor`, so the daemon follows
+  that and reads all 4 again. It also reads them each time logcat starts, for a
+  change made while nothing followed. The minute tick finds one it missed.
+- A switch that could not be read is left out, so Home Assistant keeps the last
+  state. A switch has no missing state, and would show off.
+- The switches are config. The volume is a control, as the speaker's is.
+- One worker makes the sets in turn. A command that arrives meanwhile waits, and
+  only the last one for each entity is sent.
+- `FollowUpMode` and `AdaptiveVolumeV2` can be read there and not written.
+  `wakeword` can be written, and is left out: a wrong one could leave an Echo
+  that does not answer.
 
 ## The restart button
 

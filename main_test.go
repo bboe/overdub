@@ -293,8 +293,9 @@ func TestTheSensorTickRespectsTheFloor(t *testing.T) {
 	if floor < esphome.MinSensorTick {
 		floor = esphome.MinSensorTick
 	}
-	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() + device.EqualizerReadBudget(); budget >= floor {
-		t.Errorf("the registration, the Bluetooth device and the equalizer are read every %v and may take "+
+	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() + device.EqualizerReadBudget() +
+		time.Duration(len(alexaSettings()))*device.AlexaSettingReadBudget(); budget >= floor {
+		t.Errorf("the registration, the Bluetooth device, the equalizer and Alexa's settings are read every %v and may take "+
 			"%v between them, so a slow read delays the tick behind it", floor, budget)
 	}
 }

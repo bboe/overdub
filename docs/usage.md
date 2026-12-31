@@ -248,6 +248,9 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | switch | `sendspin` | config | on: Sendspin is up (10) |
 | number | `sendspin_output_delay` | config | 0 to 5,000 ms (11) |
 | number | `eq_bass`, `eq_midrange`, `eq_treble` | control | -6 to 6 (18) |
+| number | `alarm_and_timer_volume` | control | 1 to 100% (19) |
+| switch | `do_not_disturb` | config | on: Alexa's calls and notifications are silent (19) |
+| switch | `start_of_request_sound`, `end_of_request_sound` | config | on: Alexa plays a sound (19) |
 | select | `voice_mode` | config | starts `pass through` (13) |
 | switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
 | button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
@@ -320,6 +323,9 @@ Each entity id is `<domain>.<name>_<suffix>`.
     change made here. Survives a reboot. While Alexa has no internet, a change
     made here holds only until she next starts or changes a level, and the app
     does not show it. The Echo Input does not list them.
+19. Alexa's own settings. A change made here also changes them for Alexa, and one
+    made in the Alexa app appears here. They survive a reboot. The Echo Input
+    does not list them.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
@@ -329,7 +335,7 @@ Sendspin identity.
 | every | reads | when |
 |---|---|---|
 | 60 seconds | uptime, signal, light | always |
-| 60 seconds | registration, Bluetooth device, equalizer | subscribed |
+| 60 seconds | registration, Bluetooth device, equalizer, Alexa's settings | subscribed |
 | 2.5 seconds | volume, jack, route, temperature, memory, mic | subscribed |
 | 500 ms | whether the speaker is playing | subscribed |
 

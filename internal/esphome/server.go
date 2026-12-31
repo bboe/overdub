@@ -239,6 +239,7 @@ type Server struct {
 	delayAsked  int
 	delayWasSet bool
 	equalizer   *equalizer
+	settings    settings
 	cpu         func() (float32, bool)
 	alexa       func() (bool, bool)
 	btDevice    func() (string, bool)
@@ -804,6 +805,9 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 		if band, known := equalizerBand(key); known && s.equalizer != nil && isFloat && isFinite(want) {
 			s.setEqualizerLocked(band, want)
 		}
+		if isFloat && isFinite(want) {
+			s.setSettingLocked(key, false, int(math.Round(float64(max(-1e6, min(want, 1e6))))))
+		}
 		return nil
 
 	case msgSwitchCommand:
@@ -832,6 +836,7 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 				conn.sock.RemoteAddr(), onOff(on))
 			s.connectSpeaker(on)
 		}
+		s.setSettingLocked(key, true, int(boolValue(on)))
 		return nil
 
 	case msgUpdateCommand:

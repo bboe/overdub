@@ -590,6 +590,20 @@ func pressEvent(g button.Gesture) (esphome.EventType, bool) {
 	return "", false
 }
 
+func alexaSettings() []esphome.Setting {
+	settings := []esphome.Setting{
+		{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1},
+		{ObjectID: "start_of_request_sound", Name: "Start of request sound", Icon: "mdi:ear-hearing", Max: 1},
+		{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1},
+		{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100},
+	}
+	for i, property := range []string{device.DoNotDisturb, device.StartOfRequest, device.EndOfRequest, device.AlertVolume} {
+		settings[i].Read = func() (int, bool) { return device.AlexaSetting(property) }
+		settings[i].Set = func(value int) error { return device.SetAlexaSetting(property, value) }
+	}
+	return settings
+}
+
 func serveAPI(name string, psk []byte, i *button.Interceptor,
 	owners map[uint16]*button.Interceptor, player sendspin.Player,
 	clips *clip.Player, chime *audio.Chime) {
@@ -640,6 +654,8 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		server.UseEqualizer(device.EqualizerMin, device.EqualizerMax, device.Equalizer,
 			func(want map[string]int) error { return device.SetEqualizer(voice.setBands, want) })
 		go device.FollowEqualizer(server.NoteEqualizer)
+		server.UseSettings(alexaSettings())
+		go device.FollowAlexaSettings(server.NoteSettings)
 		useMuteLevel(server.SpeakerLevel)
 		go func() {
 			device.AwaitVolume(volumeWait)
