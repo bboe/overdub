@@ -73,6 +73,7 @@ type Player struct {
 type play struct {
 	announcement bool
 	cancel       context.CancelFunc
+	stallAfter   time.Duration
 	done         chan struct{}
 	ended        sync.Once
 
@@ -127,7 +128,7 @@ func (p *Player) start(target string, announcement bool) (<-chan struct{}, error
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	next := &play{announcement: announcement, cancel: cancel, done: make(chan struct{})}
+	next := &play{announcement: announcement, cancel: cancel, stallAfter: stallAfter, done: make(chan struct{})}
 	p.swap(next, func(*play) bool { return true })
 	go p.run(ctx, next, target)
 	return next.done, nil
@@ -184,7 +185,7 @@ func (p *Player) started(pl *play) {
 }
 
 func (p *Player) run(ctx context.Context, pl *play, target string) {
-	watch := time.AfterFunc(stallAfter, func() {
+	watch := time.AfterFunc(pl.stallAfter, func() {
 		pl.stalled.Store(true)
 		pl.stop()
 	})
@@ -250,16 +251,16 @@ func (p *Player) run(ctx context.Context, pl *play, target string) {
 			}
 			return
 		}
-		watch.Reset(stallAfter)
+		watch.Reset(pl.stallAfter)
 	}
 	playing = true
-	watch.Reset(stallAfter)
+	watch.Reset(pl.stallAfter)
 	feed.Finish()
 }
 
 func (p *Player) why(ctx context.Context, pl *play, err error) error {
 	if pl.stalled.Load() {
-		return fmt.Errorf("clip: nothing moved for %v, so the clip was ended", stallAfter)
+		return fmt.Errorf("clip: nothing moved for %v, so the clip was ended", pl.stallAfter)
 	}
 	if ctx.Err() != nil {
 		return nil

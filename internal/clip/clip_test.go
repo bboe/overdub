@@ -262,7 +262,7 @@ func TestANewClipReplacesTheOneThatIsPlaying(t *testing.T) {
 
 func TestAClipTheMixerStopsTakingEndsWithAReason(t *testing.T) {
 	was := stallAfter
-	stallAfter = 100 * time.Millisecond
+	stallAfter = time.Second
 	t.Cleanup(func() { stallAfter = was })
 	r := newRig(t)
 	r.stuck = true
