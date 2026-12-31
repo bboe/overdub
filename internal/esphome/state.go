@@ -66,6 +66,9 @@ func (s *Server) readTicked() []reading {
 		})
 		keys, keysOK := s.keyList()
 		out = append(out, reading{key: s.keyKeyList, text: keys, ok: keysOK, kind: kindTextSensor})
+		if s.equalizer != nil {
+			out = append(out, s.readEqualizer()...)
+		}
 	}
 	for _, b := range s.buttons {
 		out = append(out, reading{key: b.keyMode, text: b.mode(), ok: true, kind: kindSelect})

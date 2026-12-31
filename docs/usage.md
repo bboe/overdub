@@ -247,6 +247,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | text | `alexa_command` | config | run as though spoken (9) |
 | switch | `sendspin` | config | on: Sendspin is up (10) |
 | number | `sendspin_output_delay` | config | 0 to 5,000 ms (11) |
+| number | `eq_bass`, `eq_midrange`, `eq_treble` | control | -6 to 6 (18) |
 | select | `voice_mode` | config | starts `pass through` (13) |
 | switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
 | button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
@@ -314,6 +315,11 @@ Each entity id is `<domain>.<name>_<suffix>`.
     another model's. A reading is sent when it moves at least 5 lux, and at
     least 10%, from the last one sent, so dim noise such as 5 to 8 is not sent.
 17. See [A Bluetooth speaker](#a-bluetooth-speaker).
+18. The Echo's own equalizer, the one the Alexa app sets. 0 is flat. A change
+    made by voice or in the Alexa app appears here, and the Alexa app shows a
+    change made here. Survives a reboot. While Alexa has no internet, a change
+    made here holds only until she next starts or changes a level, and the app
+    does not show it. The Echo Input does not list them.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
@@ -323,7 +329,7 @@ Sendspin identity.
 | every | reads | when |
 |---|---|---|
 | 60 seconds | uptime, signal, light | always |
-| 60 seconds | registration, Bluetooth device | subscribed |
+| 60 seconds | registration, Bluetooth device, equalizer | subscribed |
 | 2.5 seconds | volume, jack, route, temperature, memory, mic | subscribed |
 | 500 ms | whether the speaker is playing | subscribed |
 

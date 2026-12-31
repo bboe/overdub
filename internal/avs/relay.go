@@ -37,6 +37,7 @@ type Relay struct {
 	tr *http2.Transport
 
 	reqN atomic.Int64
+	down atomic.Pointer[downchannel]
 
 	watching atomic.Bool
 	onSpeech func(string)
@@ -185,8 +186,14 @@ func (r *Relay) forward(w http.ResponseWriter, req *http.Request) {
 	if flusher, ok := w.(http.Flusher); ok {
 		flusher.Flush()
 	}
+	boundary := boundaryOf(resp.Header.Get("Content-Type"))
+	if boundary != "" && req.URL.Path == directivesPath {
+		d := r.openDownchannel(w, boundary)
+		defer r.closeDownchannel(d)
+		w = d
+	}
 	var src io.Reader = resp.Body
-	if boundary := boundaryOf(resp.Header.Get("Content-Type")); boundary != "" && r.onSpeech != nil {
+	if boundary != "" && r.onSpeech != nil {
 		src = &watchedBody{body: resp.Body, relay: r, w: newWatcher(boundary, r.part)}
 	}
 	if err := copyFlush(w, src); err != nil {

@@ -238,6 +238,7 @@ type Server struct {
 	delayMaxMS  int
 	delayAsked  int
 	delayWasSet bool
+	equalizer   *equalizer
 	cpu         func() (float32, bool)
 	alexa       func() (bool, bool)
 	btDevice    func() (string, bool)
@@ -799,6 +800,9 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 		}
 		if key == s.keyDelay && s.delaySet != nil && isFloat && isFinite(want) {
 			s.setDelayLocked(conn, want)
+		}
+		if band, known := equalizerBand(key); known && s.equalizer != nil && isFloat && isFinite(want) {
+			s.setEqualizerLocked(band, want)
 		}
 		return nil
 

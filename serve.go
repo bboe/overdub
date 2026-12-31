@@ -637,6 +637,9 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 	}
 	if lipc {
 		server.UseMute(setSpeakerMute)
+		server.UseEqualizer(device.EqualizerMin, device.EqualizerMax, device.Equalizer,
+			func(want map[string]int) error { return device.SetEqualizer(voice.setBands, want) })
+		go device.FollowEqualizer(server.NoteEqualizer)
 		useMuteLevel(server.SpeakerLevel)
 		go func() {
 			device.AwaitVolume(volumeWait)

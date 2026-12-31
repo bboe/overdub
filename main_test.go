@@ -293,8 +293,8 @@ func TestTheSensorTickRespectsTheFloor(t *testing.T) {
 	if floor < esphome.MinSensorTick {
 		floor = esphome.MinSensorTick
 	}
-	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget(); budget >= floor {
-		t.Errorf("the registration and the Bluetooth device are read every %v and may take "+
+	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() + device.EqualizerReadBudget(); budget >= floor {
+		t.Errorf("the registration, the Bluetooth device and the equalizer are read every %v and may take "+
 			"%v between them, so a slow read delays the tick behind it", floor, budget)
 	}
 }

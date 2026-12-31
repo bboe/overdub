@@ -91,6 +91,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | light | the light sensor's `calibrated_lux` | 1.0 to 6.9 ms | minute |
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
+| equalizer | `lipc-get-prop` | 1 fork, 80 ms | minute, subscribed |
 | button modes | held in memory | -- | minute |
 | adb rule | `/proc/net/tcp`, then `iptables -C` | 1 fork if open | minute |
 | adb keys | `/adb_keys` and `/data/misc/adb/adb_keys` | 2 reads | minute, subscribed |
@@ -140,8 +141,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   client whose grandchild held the pipe took 30 seconds without that.
 - The poll is serial, so a tick spends its forks in sequence. On Fire OS 5 the
   heavy tick's 2 came to 2.4 seconds against 2.5. On Fire OS 6 neither live
-  tick forks. `main_test.go` holds the registration's and Bluetooth's sum
-  against the minute.
+  tick forks. `main_test.go` holds the sum of the registration, Bluetooth and
+  the equalizer against the minute.
 - The budget and the command are variables so a test can shrink the wait and
   substitute a command that never answers.
 - `PollLive` reads nothing while nobody is subscribed: nobody would see it.
@@ -828,6 +829,50 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   daemon holds, not a device reading.
 - docs/sendspin.md, "Set from Home Assistant", has the rest: the two
   writers, the flash window and the worker the number shares with the switch.
+
+## The equalizer
+
+- `number.<name>_eq_bass`, `_eq_midrange` and `_eq_treble` are Amazon's own
+  equalizer. The prefix lists them together. The mixer process serves it over
+  LIPC as `com.doppler.lasp`:
+  `LASP_CMD_GET_USER_EQ_INFO` and `LASP_CMD_SET_USER_EQ_INFO`, both a string.
+- The value is an object, `{"bands":[{"name":"BASS","level":3}]}`.
+  `lipc-probe` prints it inside an array, and a set in that form is refused.
+- A set may name 1 band, and the others keep their levels. A level outside -6
+  to 6 is held to the nearest end, not refused.
+- `UserEQ.cfg` in `/vendor/etc/audio-algorithms` has the filters and the range:
+  on donut a shelf at 200 Hz, a peak at 2 kHz and a shelf at 6 kHz. The range
+  is the same on biscuit, donut and radar.
+- **Alexa overwrites the levels each time she starts**, at a boot or on her own.
+  PuffinApp keeps her own in `miscDatabase.db`, which a LIPC set does not
+  reach, and on donut wrote them about 3 seconds after she started. The Alexa
+  app does not show a LIPC set either.
+- So a set goes through Alexa. The relay writes an
+  `EqualizerController.SetBands` directive into her downchannel, the one Amazon
+  sends for a change in the app. She applies it, keeps it, and tells Amazon with
+  `EqualizerChanged`, so the app follows and nothing has to be put back.
+  docs/voice.md has where the directive goes in.
+- She applies it after the write returns, so the daemon reads the levels until
+  they match, for at most 2 seconds.
+- If they never match, or she has no downchannel, the daemon sets the level over
+  LIPC. The Echo then sounds right, but the app does not show it, and Alexa
+  undoes it when she next starts or changes a level. The log says so. She has
+  no downchannel while the internet is down.
+- The write has no deadline. If PuffinApp stops reading her downchannel, a set
+  waits until she drops it, and later commands wait behind that set. Nothing
+  else waits. This was tried only with a client that does not read.
+- She ignores a level she already holds. After a direct set, going back to her
+  level takes the same way round, and she and the Echo then agree.
+- PuffinApp sends `EqualizerBandLevelChanged` over LIPC for each band after any
+  change made through her: by voice, in the app, or by the directive. The daemon
+  follows it and reads the levels again. A direct LIPC set sends none.
+- The minute tick reads the levels too, for a change the follower missed.
+- An answer that lacks a band is no answer.
+- They are controls, not config: a listener changes them by ear, as the volume.
+  The mode is a slider of 13 steps. A command that arrives during a set waits,
+  and the next set carries the last level of each band. Each set is one line in
+  the log, not each command, so a drag does not spend the peer log's minute.
+- cupcake has no LIPC, so it lists none.
 
 ## The restart button
 

@@ -29,6 +29,8 @@ const (
 
 	delayIcon = "mdi:timer-outline"
 
+	equalizerIcon = "mdi:equalizer"
+
 	commandIcon = "mdi:microphone-message"
 
 	alexaIcon = "mdi:account-check"
@@ -48,7 +50,8 @@ const (
 )
 
 const (
-	numberModeBox = 1
+	numberModeBox    = 1
+	numberModeSlider = 2
 
 	delayStepMS = 1
 
@@ -275,6 +278,10 @@ func (s *Server) listEntities(conn *conn) error {
 		if err := s.send(conn, msgListNumber, delay.b); err != nil {
 			return err
 		}
+	}
+
+	if err := s.listEqualizer(conn); err != nil {
+		return err
 	}
 
 	for _, b := range s.buttons {

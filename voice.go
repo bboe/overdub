@@ -171,6 +171,16 @@ func (v *voiceMode) serve(relay *avs.Relay) {
 	v.mu.Unlock()
 }
 
+func (v *voiceMode) setBands(levels map[string]int) error {
+	v.mu.Lock()
+	relay := v.relay
+	v.mu.Unlock()
+	if relay == nil {
+		return errors.New("voice: no relay to reach Alexa through")
+	}
+	return relay.SetBands(levels)
+}
+
 var (
 	voiceMu       sync.Mutex
 	voiceUpstream string

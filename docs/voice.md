@@ -446,9 +446,27 @@ holds. `intercept` starts its turns.
   current one. A disconnect closes the connection's send queue, and a send on
   a closed queue panics, which restarts the daemon.
 
+## A directive of the daemon's own
+
+- The relay writes `EqualizerController.SetBands` into the downchannel when Home
+  Assistant sets the equalizer. docs/api.md has why it goes through Alexa.
+- PuffinApp acts on a part only when the next delimiter arrives. So the relay
+  writes the part and then a delimiter, and Amazon's next part starts after
+  that one.
+- It writes only where the last bytes that passed are a delimiter. Amazon leaves
+  the stream there between directives, with or without the line end, and the
+  relay handles both. Anywhere else the directive would land inside a part, so
+  it is refused, and the daemon sets the level another way.
+- A write to a response whose handler has returned panics in `http2`, and a panic
+  ends the daemon. So the downchannel is closed, under its lock, before the
+  handler returns.
+- This directive is safe to add because only the Echo acts on it. Alexa
+  reports the result to Amazon as she does for one of Amazon's own.
+
 ## What this does not do
 
-- `monitor` and `pass through` change nothing in the session.
+- `monitor` and `pass through` change nothing that Amazon sends. The one thing
+  the relay adds, in every mode, is the equalizer's directive.
 - Outside `intercept`, nothing is cut: the hybrid engine reaches Amazon as
   it always did.
 - No mode holds a Home Assistant credential. `intercept` uses the API session

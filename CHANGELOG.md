@@ -15,6 +15,9 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   commands and the Bluetooth controls. It has no LIPC, so the relay
   reaches Alexa through the `persist.amazon.scl.host` setting and the
   credential is read from the encrypted v2 store with a keystore helper.
+- Home Assistant shows sliders for the bass, midrange and treble of an Echo (2nd
+  Generation) and an Echo Dot (2nd and 3rd Generation). They stay in step with
+  the equalizer in the Alexa app.
 
 ### Changed
 

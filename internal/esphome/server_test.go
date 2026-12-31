@@ -1859,6 +1859,7 @@ func TestEveryListedSensorHasAPollThatPublishesIt(t *testing.T) {
 	psk := testPSK(t)
 	s := testServer(t, psk)
 	stubSensors(s)
+	s.UseEqualizer(-6, 6, func() (map[string]int, bool) { return nil, false }, nil)
 
 	want := map[uint32]bool{}
 	for _, entity := range listedWithState(t, s) {
