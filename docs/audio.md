@@ -407,8 +407,13 @@ one at a time, as there is one player.
   to 69 ms, so the stream was placed again as well. Sound came back within about
   a second, with the jack within 8 ms of the speaker, on a server that sends
   chunks of 4,608 frames. biscuit and radar were not tried.
-- At 50 ms it has not fired: 0 corrections across 3 Dots playing one stream for
-  about 10 minutes. It stays because a real slip is silent.
+- A correction places the next chunks exactly, however late (`jump`). Without
+  that, a 65 ms stall dropped 1 chunk of 1,200 frames, and the 40 ms left was
+  under `snapAbove`, so easing it away took about 40 seconds in simulation. On
+  donut, 3 forced stalls left the sound 24 to 40 ms late without it, and within
+  5 ms of where it started with it.
+- At 50 ms it has not fired in steady play: 0 corrections across 3 Dots playing
+  one stream for about 10 minutes. It stays because a real slip is silent.
 - `deadBand` is **5 ms**; the spec suggests about 100 us. At 100 us the
   per-chunk correction chased the instrument: 613 edits in 30 seconds, 303
   undoing the other 303. At 5 ms: 168, all one direction.

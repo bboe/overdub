@@ -550,6 +550,45 @@ func TestASlipThatHoldsMovesTheMappingAndThenStartsOver(t *testing.T) {
 	}
 }
 
+func TestAStreamPlacedAgainIsInStepAtOnceWhateverItsChunkSize(t *testing.T) {
+	for _, stall := range []time.Duration{65 * time.Millisecond, -65 * time.Millisecond} {
+		for _, frames := range []int{960, 1200, 4608} {
+			s := quiet()
+			now := time.Now()
+			anchorAt(s, now)
+			at := now
+			block := make([]int16, BlockSamples)
+			play := func(blocks int) {
+				for range blocks {
+					for s.held < int64(2*frames+ChimeRate/2) {
+						if err := s.Write(at, level(frames, 3000)); err != nil {
+							t.Fatalf("Write: %v", err)
+						}
+						at = at.Add(frameTime(ChimeRate, int64(frames)))
+					}
+					s.read(block)
+				}
+			}
+			play(20)
+			for range slipRuns {
+				s.observe(Point{At: now.Add(frameTime(ChimeRate, s.index) + stall)})
+			}
+			if s.slips != 1 {
+				t.Fatalf("a stall of %s placed the stream again %d times, want 1", stall, s.slips)
+			}
+			play(50)
+			c := s.queue[0]
+			if !c.eased {
+				c = s.queue[1]
+			}
+			if off := s.frameAt(c.at) - c.place; !c.eased || off > 1 || off < -1 {
+				t.Errorf("%d-frame chunks were still %s out of step half a second after a stall of %s:"+
+					" easing the rest takes most of a minute", frames, frameTime(ChimeRate, off), stall)
+			}
+		}
+	}
+}
+
 func TestPlacingCountsWhatThePlayerStillHolds(t *testing.T) {
 	s := quiet()
 	s.first = time.Now().Add(-anchorSettle)

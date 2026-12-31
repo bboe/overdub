@@ -506,7 +506,7 @@ func (s *Stream) place(p Point) (depth, slip time.Duration, again bool) {
 	}
 	s.origin, s.originIndex = due, s.index
 	s.unease()
-	s.outside, s.slips = 0, s.slips+1
+	s.jump, s.outside, s.slips = true, 0, s.slips+1
 	return 0, slip, true
 }
 

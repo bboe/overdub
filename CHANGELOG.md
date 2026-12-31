@@ -25,6 +25,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A Bluetooth speaker that connects while an Echo starts no longer stays much
   louder than the volume shows.
+- A Sendspin stream gets back in step at once after its sound stalls. It could
+  stay up to 50 ms late, and take a minute or more to catch up.
 - The chime, clips and Sendspin work again after Amazon's sound mixer restarts.
   They stayed silent until the daemon restarted.
 - Sendspin on a Bluetooth speaker no longer plays about 0.2 seconds before other
