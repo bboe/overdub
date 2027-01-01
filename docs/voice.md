@@ -195,11 +195,10 @@ reboot that changed how the house hears you would be a silent change.
 | `monitor` | reads Alexa's answers and publishes them |
 | `pass through` | passes the session on |
 
-- In every mode, on biscuit, donut and radar, the relay parses the JSON of each
-  event Alexa sends and uses only its namespace and name, to notice a change to
-  one of her settings. It reads a copy as the upload passes, so it holds nothing
-  back. It neither logs nor keeps the copy, and it skips the audio. docs/api.md
-  has the events.
+- In every mode, the relay parses the JSON of each event Alexa sends and uses
+  only its namespace and name, to notice a change to one of her settings. It
+  reads a copy as the upload passes, so it holds nothing back. It neither logs
+  nor keeps the copy, and it skips the audio. docs/api.md has the events.
 - `monitor` reads Amazon's replies, the answers to a wake word and the
   downchannel both, and changes nothing in them. Each `SpeechSynthesizer.Speak`
   gives its words to `alexa_reply`.

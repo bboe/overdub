@@ -15,7 +15,9 @@ const (
 	AlertVolume    = "AlertVolume"
 )
 
-var guardSounds = []string{"NONE", "TONE"}
+var tones = []string{"NONE", "TONE"}
+
+type Direct func(namespace, name string, payload any) error
 
 var settingsEvents = []string{
 	"Alexa.DoNotDisturb.DoNotDisturbChanged",
@@ -27,24 +29,31 @@ var settingsEvents = []string{
 	"Alexa.EventDetectionSensor.CloudVerification.AcousticConfirmationChanged",
 	"Alexa.EventDetectionSensor.CloudVerification.AcousticConfirmationReport",
 	"Alerts.VolumeChanged",
+	"Notifications.VolumeChanged",
+	"Settings.SettingsUpdated",
 }
 
-func AlexaSettingReadBudget() time.Duration { return lipcTimeout + lipcWaitDelay }
+func AlexaSettingReadBudget() time.Duration { return max(lipcTimeout, androidTimeout) + lipcWaitDelay }
 
 func AlexaSetting(property string) (int, bool) {
+	if IsAndroid() {
+		return androidSetting(property)
+	}
 	if property == GuardSound {
 		sound, err := lipcGetString(puffin, property)
-		value := slices.Index(guardSounds, sound)
+		value := slices.Index(tones, sound)
 		return value, err == nil && value >= 0
 	}
 	value, err := lipcGet(puffin, property)
 	return value, err == nil
 }
 
-func SetAlexaSetting(property string, value int) error {
+func SetAlexaSetting(direct Direct, property string, value int) error {
 	var err error
-	if property == GuardSound {
-		err = lipcSetString(context.Background(), puffin, property, guardSounds[value], lipcTimeout)
+	if IsAndroid() {
+		err = setAndroidSetting(direct, property, value)
+	} else if property == GuardSound {
+		err = lipcSetString(context.Background(), puffin, property, tones[value], lipcTimeout)
 	} else {
 		err = lipcSet(puffin, property, value)
 	}

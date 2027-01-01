@@ -62,7 +62,7 @@ func EqualizerReadBudget() time.Duration { return lipcTimeout + lipcWaitDelay }
 func SetEqualizer(alexa func(map[string]int) error, want map[string]int) error {
 	err := alexa(want)
 	if err == nil {
-		if equalizerReaches(want) {
+		if reaches(equalizerSettle, func() bool { levels, ok := Equalizer(); return ok && holds(levels, want) }) {
 			return nil
 		}
 		err = errors.New("Alexa did not apply it")
@@ -71,9 +71,9 @@ func SetEqualizer(alexa func(map[string]int) error, want map[string]int) error {
 	return writeEqualizer(want)
 }
 
-func equalizerReaches(want map[string]int) bool {
-	for deadline := time.Now().Add(equalizerSettle); time.Now().Before(deadline); time.Sleep(equalizerPoll) {
-		if levels, ok := Equalizer(); ok && holds(levels, want) {
+func reaches(limit time.Duration, want func() bool) bool {
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(equalizerPoll) {
+		if want() {
 			return true
 		}
 	}

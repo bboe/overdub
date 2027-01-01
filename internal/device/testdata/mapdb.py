@@ -97,6 +97,28 @@ def build_gateway(name: str, url: str) -> None:
     print(name, path.stat().st_size, "bytes")
 
 
+def build_settings(name: str, start: str, end: str) -> None:
+    path = HERE / name
+    path.unlink(missing_ok=True)
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA page_size = 4096")
+    connection.execute(
+        "CREATE TABLE deviceSettings (key TEXT PRIMARY KEY NOT NULL,"
+        " value TEXT NOT NULL, status TEXT NOT NULL)"
+    )
+    for key, value in (
+        ("SpeechRecognizer.wakeWords", '["ALEXA"]'),
+        ("SpeechRecognizer::wakeWordConfirmation", f'"{start}"'),
+        ("SpeechRecognizer::speechConfirmation", f'"{end}"'),
+    ):
+        connection.execute(
+            "INSERT INTO deviceSettings VALUES (?, ?, 'SYNCHRONIZED')", (key, value)
+        )
+    connection.commit()
+    connection.close()
+    print(name, path.stat().st_size, "bytes")
+
+
 def build_token_v2(name: str) -> None:
     """Build a map_data_storage_v2.db.
 
@@ -183,6 +205,8 @@ def main() -> None:
     (HERE / "empty.db").write_bytes(b"")
     build_gateway("gateway-amazon.db", "https://bob-dispatch-prod-eu.amazon.com")
     build_gateway("gateway-relay.db", "https://127.0.0.1:8443")
+    build_settings("settings-start.db", "TONE", "NONE")
+    build_settings("settings-end.db", "NONE", "TONE")
     build_token_v2("token-v2.db")
 
 

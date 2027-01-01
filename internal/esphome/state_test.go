@@ -13,6 +13,8 @@ func TestARouteChangeWakesTheNameRead(t *testing.T) {
 	bluetooth := func() (bool, bool) { return true, true }
 	unknown := func() (bool, bool) { return false, false }
 	s.btRoute = wired
+	s.jack = func() (bool, bool) { return false, true }
+	s.jackSettles = 50 * time.Millisecond
 
 	s.readLive()
 	if len(s.sensorWake) != 0 {
@@ -23,13 +25,17 @@ func TestARouteChangeWakesTheNameRead(t *testing.T) {
 		t.Error("a route that did not change woke the poll that reads the speaker's name")
 	}
 
-	s.jack = func() (bool, bool) { return false, true }
-	s.readLive()
-	s.jack = func() (bool, bool) { return true, true }
-	s.readLive()
-	if len(s.sensorWake) != 0 {
-		t.Error("the route moved between the jack and the speaker, which cannot change the " +
-			"Bluetooth device, and woke the name read")
+	for _, plugged := range []bool{true, false} {
+		s.jack = func() (bool, bool) { return plugged, true }
+		s.readLive()
+		if len(s.sensorWake) != 0 {
+			t.Error("a jack change was read at once, before the route and its alarm volume had moved")
+		}
+		select {
+		case <-s.sensorWake:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the jack changed to %v and the alarm volume was left to the minute tick", plugged)
+		}
 	}
 
 	s.btRoute = unknown

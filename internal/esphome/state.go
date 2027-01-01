@@ -170,12 +170,12 @@ func (s *Server) routeObserved(route string, known bool) {
 	}
 	last := s.lastRoute
 	s.lastRoute = route
-	if last == "" || route == last || (route != routeBluetooth && last != routeBluetooth) {
-		return
-	}
-	select {
-	case s.sensorWake <- struct{}{}:
+	switch {
+	case last == "" || route == last:
+	case route == routeBluetooth || last == routeBluetooth:
+		s.NoteSettings()
 	default:
+		time.AfterFunc(s.jackSettles, s.NoteSettings)
 	}
 }
 

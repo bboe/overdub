@@ -301,7 +301,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
     history reads as the whole answer. A part over 255 bytes arrives in
     pieces. The other modes empty it. Amazon does not send what you asked, so
     only the answer is there. `pass through` changes nothing and publishes
-    nothing. In every mode, except on the Echo Input, overdub notices the
+    nothing. In every mode, overdub notices the
     names of the events Alexa sends, to see a change to one of her settings
     (19). The mode survives a
     reboot.
@@ -331,7 +331,11 @@ Each entity id is `<domain>.<name>_<suffix>`.
 19. Alexa's own settings. A change made here also changes them for Alexa, and one
     made in the Alexa app appears here. An app that is already open can keep
     showing the old value. Closing it and opening it again shows the new one.
-    They survive a reboot. The Echo Input does not list them.
+    They survive a reboot. The Echo Input does not list `do_not_disturb`, which
+    only the app can change there. It keeps one alarm volume for the jack, one
+    for Bluetooth and one for when nothing is connected, so set it with the
+    speaker connected. Home Assistant shows the one in use, and the app can show
+    an old one after the connection changes.
     `guard_detection_sound` is "Guard: Selected Sound Detection" in the app. It
     does not turn on Guard or its detection.
 

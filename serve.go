@@ -590,19 +590,24 @@ func pressEvent(g button.Gesture) (esphome.EventType, bool) {
 	return "", false
 }
 
-func alexaSettings() []esphome.Setting {
-	return []esphome.Setting{
-		alexaSetting(device.DoNotDisturb, esphome.Setting{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1}),
-		alexaSetting(device.StartOfRequest, esphome.Setting{ObjectID: "start_of_request_sound", Name: "Start of request sound", Icon: "mdi:ear-hearing", Max: 1}),
-		alexaSetting(device.EndOfRequest, esphome.Setting{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1}),
-		alexaSetting(device.GuardSound, esphome.Setting{ObjectID: "guard_detection_sound", Name: "Guard detection sound", Icon: "mdi:shield-home", Max: 1}),
-		alexaSetting(device.AlertVolume, esphome.Setting{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100}),
+const settingsSaved = 3 * time.Second
+
+func alexaSettings(android bool, direct device.Direct) []esphome.Setting {
+	offered := []esphome.Setting{
+		alexaSetting(direct, device.StartOfRequest, esphome.Setting{ObjectID: "start_of_request_sound", Name: "Start of request sound", Icon: "mdi:ear-hearing", Max: 1}),
+		alexaSetting(direct, device.EndOfRequest, esphome.Setting{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1}),
+		alexaSetting(direct, device.GuardSound, esphome.Setting{ObjectID: "guard_detection_sound", Name: "Guard detection sound", Icon: "mdi:shield-home", Max: 1}),
+		alexaSetting(direct, device.AlertVolume, esphome.Setting{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100}),
 	}
+	if !android {
+		offered = append(offered, alexaSetting(direct, device.DoNotDisturb, esphome.Setting{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1}))
+	}
+	return offered
 }
 
-func alexaSetting(property string, s esphome.Setting) esphome.Setting {
+func alexaSetting(direct device.Direct, property string, s esphome.Setting) esphome.Setting {
 	s.Read = func() (int, bool) { return device.AlexaSetting(property) }
-	s.Set = func(value int) error { return device.SetAlexaSetting(property, value) }
+	s.Set = func(value int) error { return device.SetAlexaSetting(direct, property, value) }
 	return s
 }
 
@@ -656,12 +661,6 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		server.UseEqualizer(device.EqualizerMin, device.EqualizerMax, device.Equalizer,
 			func(want map[string]int) error { return device.SetEqualizer(voice.setBands, want) })
 		go device.FollowEqualizer(server.NoteEqualizer)
-		server.UseSettings(alexaSettings())
-		voice.event = func(namespace, name string) {
-			if device.IsAlexaSettingEvent(namespace, name) {
-				server.NoteSettings()
-			}
-		}
 		useMuteLevel(server.SpeakerLevel)
 		go func() {
 			device.AwaitVolume(volumeWait)
@@ -671,6 +670,16 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 		log.Printf("this %s has no LIPC, so alexa commands are not offered", deviceModel)
 	}
 	if lipc || android {
+		server.UseSettings(alexaSettings(android, voice.direct))
+		voice.event = func(namespace, name string) {
+			switch {
+			case !device.IsAlexaSettingEvent(namespace, name):
+			case android:
+				time.AfterFunc(settingsSaved, server.NoteSettings)
+			default:
+				server.NoteSettings()
+			}
+		}
 		voice.note = server.NoteReply
 		server.UseVoice(voiceModes, voice.Mode, voice.Set, voice.Reply)
 	}

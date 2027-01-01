@@ -35,6 +35,8 @@ const (
 
 	minLiveReadGap = time.Second
 
+	jackSettles = 2 * time.Second
+
 	HeavyEvery = 5
 
 	SoundEvery = 1
@@ -280,6 +282,7 @@ type Server struct {
 	handshakeWait time.Duration
 	pingWait      time.Duration
 	wakeGap       time.Duration
+	jackSettles   time.Duration
 	micSettle     time.Duration
 
 	mu        sync.Mutex
@@ -353,6 +356,7 @@ func NewServer(name, model, version, mac string, psk []byte) *Server {
 		handshakeWait: 10 * time.Second,
 		pingWait:      pingAfter,
 		wakeGap:       minLiveReadGap,
+		jackSettles:   jackSettles,
 		micSettle:     micSettleFor,
 		clock:         time.Now,
 		conns:         map[*conn]struct{}{},

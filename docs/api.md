@@ -424,10 +424,12 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   Home Assistant's client drops the connection on one it cannot decode. The
   snapshot would then drop every reconnect for as long as the state stood.
 - **A route change to or from `bluetooth` wakes the minute poll**, so the name
-  follows the route within about a second. A change between the speaker and
-  the jack cannot move the name and wakes nothing. `wakeGap` bounds a route
-  that flaps. cupcake publishes `speaker` as unknown, but the wake compares the
-  route before that, or leaving `bluetooth` would wake nothing there.
+  follows the route within about a second. `wakeGap` bounds a route that flaps.
+  cupcake publishes `speaker` as unknown, but the wake compares the route before
+  that, or leaving `bluetooth` would wake nothing there.
+- **A change between the speaker and the jack wakes it 2 seconds later**, for
+  cupcake's alarm volume. The jack's switch moves first: on an unplug Android's
+  route followed 1.1 seconds after it, and a read before that gives the old level.
 - **A swap from 1 speaker to another waits for the minute tick**, if the route
   never leaves `bluetooth`. On Fire OS 5 the link dropped between speakers in
   practice: across 6 transitions, the name and the route arrived together, 1
@@ -879,7 +881,8 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 - 5 properties of `com.amazon.puffin` that `lipc-get-prop` reads and
   `lipc-set-prop` writes. Each is an integer, except `AcousticSetting`, which is
-  `NONE` or `TONE`. They are on biscuit, donut and radar.
+  `NONE` or `TONE`. They are on biscuit, donut and radar. cupcake has no LIPC:
+  see "Alexa's settings on cupcake" below.
 
 | entity | property |
 |---|---|
@@ -892,6 +895,9 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - Alexa owns all 5. A write changes her own setting, she tells Amazon, and she
   keeps it across a restart and a reboot. So setting one
   needs neither the relay nor a property of the daemon's own.
+- donut keeps one `AlertVolume` and one equalizer for all outputs: an alarm volume
+  and a bass level set with a cable in the jack stayed when it came out, while
+  `MainVolume` went from 100 to 50. cupcake keeps an alarm volume for each.
 - **An `AlertVolume` of 0 mutes the Echo.** audiod sent `MuteChanged 1` with it,
   and `MuteChanged 0` at the next level above 0. So the slider starts at 1. Alexa
   holds a level over 100 to 100.
@@ -930,6 +936,56 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - `FollowUpMode` and `AdaptiveVolumeV2` can be read there and not written.
   `wakeword` can be written, and is left out: a wrong one could leave an Echo
   that does not answer.
+
+### Alexa's settings on cupcake
+
+| entity | read from | set by |
+|---|---|---|
+| `start_of_request_sound` | `SpeechRecognizer::wakeWordConfirmation` in `deviceSettingsDatabase.db` | `SetWakeWordConfirmation` through the relay |
+| `end_of_request_sound` | `SpeechRecognizer::speechConfirmation`, the same | `SetSpeechConfirmation` through the relay |
+| `guard_detection_sound` | a secure setting, in `settings_secure.xml` | an `am broadcast` of `System.UpdateSettings` |
+| `alarm_and_timer_volume` | `STREAM_ALARM` in `dumpsys audio` | `Notifications.SetVolume` through the relay |
+
+- The files are read because `settings get` starts a Java process: 1.4 seconds of
+  CPU for each key.
+- **Alexa keeps each request sound twice, and either copy plays it.** The app
+  changes only the one in her database. The other is a secure setting,
+  `com.amazon.alexa.earcon.wakewordConfirmation` or `.speechConfirmation`, and her
+  boot code sets the first of them to `true`. So the app's switch for the start
+  sound does not silence an Echo Input as it comes.
+- So the switch reads on when either copy is on, and a set turns the second copy
+  off once her database holds the change, so one she never applied leaves the sound
+  as it was. An Echo Input restarted after that kept it off. With it off, the sounds
+  followed the database alone, by the log of 3 requests.
+- Writing the second copy alone reads as a success. `SettingsUpdateService` even
+  reports it to Amazon, and the app shows it, while the database and its sound
+  stay as they were.
+- `settings` is a script with no `#!` line, so it runs through `sh`.
+- The alarm stream has 30 steps, and a level for each Android route. With nothing
+  connected the route is `speaker`, which cupcake does not have, so the level set
+  then is never heard. Set to 37% in the app that way and then given a cable, the
+  Echo went to the jack's own 60%, and the app still showed 37%. Alexa had
+  missed the change of route: at the next set her log read `last volume 11; new
+  volume 25`, where the jack had been at 18. Asked for the alarm volume, she
+  gives the old level too: 6, with the route at 10%. The entity shows the route
+  in use, and an alarm rings at it. The lowest step is 1, as on the other models.
+- **Setting the alarm stream directly is undone by the next alarm.** Her alarm app
+  saves the level a `SetVolume` directive gave, as `user_volume_preference`, and
+  writes it back each time an alarm or a timer stops. Set to 12 with `service call
+  audio`, the stream rang at 12 and then went to her saved 6. So a set sends the
+  directive.
+- She skips a `SetVolume` that gives the level already in use, and then keeps an
+  older saved level. That happens after a change of route. So a set of the level in
+  use goes to the step beside it first.
+- She writes the saved level to the route in use, so one set on the jack also
+  becomes Bluetooth's after the first alarm there. Bluetooth starts at 30, the
+  top, and an alarm over it played there alone.
+- The app followed a change to each of the 4, and a change made in the app arrived
+  in 2 to 3 seconds. The daemon reads 3 seconds after the event, because Android
+  saves its secure settings up to 2 seconds late.
+- **Do not disturb is left out.** Amazon holds it. A change made on the Echo
+  lasted until Alexa next sent her state, and then an `UpdateSettings` put
+  Amazon's value back, in 0.2 seconds. Only the app was seen to change it.
 
 ## The restart button
 

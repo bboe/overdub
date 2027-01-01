@@ -73,16 +73,20 @@ func (d *downchannel) directive(namespace, name string, payload any) error {
 	return err
 }
 
-func (r *Relay) SetBands(levels map[string]int) error {
+func (r *Relay) Direct(namespace, name string, payload any) error {
 	d := r.down.Load()
 	if d == nil {
 		return errNoDownchannel
 	}
+	return d.directive(namespace, name, payload)
+}
+
+func (r *Relay) SetBands(levels map[string]int) error {
 	var bands []map[string]any
 	for name, level := range levels {
 		bands = append(bands, map[string]any{"name": strings.ToUpper(name), "level": level})
 	}
-	return d.directive("EqualizerController", "SetBands", map[string]any{"bands": bands})
+	return r.Direct("EqualizerController", "SetBands", map[string]any{"bands": bands})
 }
 
 func (r *Relay) openDownchannel(w http.ResponseWriter, boundary string) *downchannel {

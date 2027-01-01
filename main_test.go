@@ -294,9 +294,18 @@ func TestTheSensorTickRespectsTheFloor(t *testing.T) {
 		floor = esphome.MinSensorTick
 	}
 	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() + device.EqualizerReadBudget() +
-		time.Duration(len(alexaSettings()))*device.AlexaSettingReadBudget(); budget >= floor {
+		time.Duration(len(alexaSettings(false, nil)))*device.AlexaSettingReadBudget(); budget >= floor {
 		t.Errorf("the registration, the Bluetooth device, the equalizer and Alexa's settings are read every %v and may take "+
 			"%v between them, so a slow read delays the tick behind it", floor, budget)
+	}
+}
+
+func TestOnlyAnAndroidEchoOffersNoDoNotDisturb(t *testing.T) {
+	for _, android := range []bool{false, true} {
+		offered := slices.ContainsFunc(alexaSettings(android, nil), func(s esphome.Setting) bool { return s.ObjectID == "do_not_disturb" })
+		if offered == android {
+			t.Errorf("with android %v, do not disturb is offered: %v", android, offered)
+		}
 	}
 }
 

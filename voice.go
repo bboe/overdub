@@ -173,14 +173,22 @@ func (v *voiceMode) serve(relay *avs.Relay) {
 	v.mu.Unlock()
 }
 
-func (v *voiceMode) setBands(levels map[string]int) error {
+func (v *voiceMode) reach(use func(*avs.Relay) error) error {
 	v.mu.Lock()
 	relay := v.relay
 	v.mu.Unlock()
 	if relay == nil {
 		return errors.New("voice: no relay to reach Alexa through")
 	}
-	return relay.SetBands(levels)
+	return use(relay)
+}
+
+func (v *voiceMode) setBands(levels map[string]int) error {
+	return v.reach(func(relay *avs.Relay) error { return relay.SetBands(levels) })
+}
+
+func (v *voiceMode) direct(namespace, name string, payload any) error {
+	return v.reach(func(relay *avs.Relay) error { return relay.Direct(namespace, name, payload) })
 }
 
 var (

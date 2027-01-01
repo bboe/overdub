@@ -48,7 +48,7 @@ func TestTheMusicStreamIsReadOnTheDeviceItPlaysOn(t *testing.T) {
 		{"false", "speaker bt_a2dp", 100, false, "BT##"},
 		{"false", "headphone", 20, false, "AUX##"},
 	} {
-		level, muted, output, err := parseMusicStream(androidDump(tt.muted, tt.devices))
+		level, muted, output, err := parseStream(androidDump(tt.muted, tt.devices), "MUSIC")
 		if err != nil || level != tt.level || muted != tt.wantMuted || output != tt.output {
 			t.Errorf("muted %s on %s: %d, %v, %q, %v; want %d, %v, %q", tt.muted, tt.devices,
 				level, muted, output, err, tt.level, tt.wantMuted, tt.output)
@@ -58,7 +58,7 @@ func TestTheMusicStreamIsReadOnTheDeviceItPlaysOn(t *testing.T) {
 
 func TestLevelZeroIsNotAMute(t *testing.T) {
 	dump := strings.Replace(androidDump("true", "headset"), "(headset): 9", "(headset): 0", 1)
-	level, muted, _, err := parseMusicStream(dump)
+	level, muted, _, err := parseStream(dump, "MUSIC")
 	if err != nil || level != 0 || muted {
 		t.Errorf("level 0 reads %d, muted %v, %v; Android calls it muted, and an unmute"+
 			" there lifts nothing", level, muted, err)
@@ -74,7 +74,7 @@ func TestADumpWithoutAMusicLevelIsAnError(t *testing.T) {
 		"no device":  androidDump("false", ""),
 		"no levels":  strings.ReplaceAll(androidDump("false", "headset"), "Current:", "Was:"),
 	} {
-		if _, _, _, err := parseMusicStream(dump); err == nil {
+		if _, _, _, err := parseStream(dump, "MUSIC"); err == nil {
 			t.Errorf("%s: read as a level", name)
 		}
 	}

@@ -21,7 +21,7 @@ func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
 	if want := []string{lipcGetPath, "-i", "-q", "com.amazon.puffin", "AlertVolume"}; !slices.Equal(asked, want) {
 		t.Errorf("asked %v, want %v", asked, want)
 	}
-	if err := SetAlexaSetting(DoNotDisturb, 1); err != nil {
+	if err := SetAlexaSetting(nil, DoNotDisturb, 1); err != nil {
 		t.Error(err)
 	}
 	if want := []string{lipcSetPath, "-i", "-q", "com.amazon.puffin", "DoNotDisturb", "1"}; !slices.Equal(asked, want) {
@@ -31,7 +31,7 @@ func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
 	if _, ok := AlexaSetting(DoNotDisturb); ok {
 		t.Error("no answer read as off")
 	}
-	if SetAlexaSetting(DoNotDisturb, 1) == nil {
+	if SetAlexaSetting(nil, DoNotDisturb, 1) == nil {
 		t.Error("a refused set read as made")
 	}
 }
@@ -58,7 +58,7 @@ func TestTheGuardSoundIsReadAndSetAsAWord(t *testing.T) {
 		t.Errorf("asked %v, want %v", asked, want)
 	}
 	for value, word := range []string{"NONE", "TONE"} {
-		if err := SetAlexaSetting(GuardSound, value); err != nil {
+		if err := SetAlexaSetting(nil, GuardSound, value); err != nil {
 			t.Error(err)
 		}
 		if want := []string{lipcSetPath, "-s", "-q", "com.amazon.puffin", "AcousticSetting", word}; !slices.Equal(asked, want) {
@@ -82,6 +82,8 @@ func TestOnlyTheSettingsEventsAreNoted(t *testing.T) {
 		{"Alexa.EventDetectionSensor.CloudVerification", "AcousticConfirmationReport", true},
 		{"Alerts", "VolumeChanged", true},
 		{"SpeechRecognizer", "Recognize", false},
+		{"Notifications", "VolumeChanged", true},
+		{"Settings", "SettingsUpdated", true},
 		{"Speaker", "VolumeChanged", false},
 	} {
 		if got := IsAlexaSettingEvent(c.namespace, c.name); got != c.want {

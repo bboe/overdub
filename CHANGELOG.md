@@ -20,7 +20,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the equalizer in the Alexa app.
 - On the same models, Home Assistant shows Alexa's do not disturb, her sounds at
   the start and end of a request and when Guard detects a sound, and the volume
-  of her alarms and timers.
+  of her alarms and timers. The Echo Input has them too, except for do not
+  disturb.
 
 ### Changed
 

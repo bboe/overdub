@@ -2,7 +2,6 @@ package device
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -79,7 +78,7 @@ func readAndroidVolume() error {
 	var muted bool
 	var output string
 	if err == nil {
-		level, muted, output, err = parseMusicStream(dump)
+		level, muted, output, err = parseStream(dump, "MUSIC")
 	}
 	if err != nil {
 		return err
@@ -95,10 +94,11 @@ func readAndroidVolume() error {
 
 var streamIndex = regexp.MustCompile(`\(([a-z0-9_]+)\): (\d+)`)
 
-func parseMusicStream(dump string) (level int, muted bool, output string, err error) {
-	_, section, ok := strings.Cut(dump, "- STREAM_MUSIC:\n")
+func parseStream(dump, stream string) (level int, muted bool, output string, err error) {
+	_, section, ok := strings.Cut(dump, "- STREAM_"+stream+":\n")
+	stream = strings.ToLower(stream)
 	if !ok {
-		return 0, false, "", errors.New("dumpsys audio names no music stream")
+		return 0, false, "", fmt.Errorf("dumpsys audio names no %s stream", stream)
 	}
 	section, _, _ = strings.Cut(section, "\n- STREAM_")
 	fields := map[string]string{}
@@ -109,15 +109,15 @@ func parseMusicStream(dump string) (level int, muted bool, output string, err er
 	}
 	top, err := strconv.Atoi(fields["Max"])
 	if err != nil || top <= 0 {
-		return 0, false, "", fmt.Errorf("dumpsys audio gives the music stream a maximum of %q", fields["Max"])
+		return 0, false, "", fmt.Errorf("dumpsys audio gives the %s stream a maximum of %q", stream, fields["Max"])
 	}
 	muted, err = strconv.ParseBool(fields["Muted"])
 	if err != nil {
-		return 0, false, "", fmt.Errorf("dumpsys audio gives the music stream a mute of %q", fields["Muted"])
+		return 0, false, "", fmt.Errorf("dumpsys audio gives the %s stream a mute of %q", stream, fields["Muted"])
 	}
 	device, output := musicDevice(fields["Devices"])
 	if device == "" {
-		return 0, false, "", errors.New("dumpsys audio names no device for the music stream")
+		return 0, false, "", fmt.Errorf("dumpsys audio names no device for the %s stream", stream)
 	}
 	index, found := 0, false
 	for _, m := range streamIndex.FindAllStringSubmatch(fields["Current"], -1) {
@@ -130,7 +130,7 @@ func parseMusicStream(dump string) (level int, muted bool, output string, err er
 		}
 	}
 	if !found {
-		return 0, false, "", fmt.Errorf("dumpsys audio gives the music stream no level on %q", fields["Devices"])
+		return 0, false, "", fmt.Errorf("dumpsys audio gives the %s stream no level on %q", stream, fields["Devices"])
 	}
 	return clampLevel(int(math.Round(float64(index) * 100 / float64(top)))), muted && index > 0, output, nil
 }
