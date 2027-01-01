@@ -328,10 +328,12 @@ Each entity id is `<domain>.<name>_<suffix>`.
     change made here. Survives a reboot. While Alexa has no internet, a change
     made here holds only until she next starts or changes a level, and the app
     does not show it. The Echo Input does not list them.
-19. Alexa's own settings. A change made here also changes them for Alexa, and one
-    made in the Alexa app appears here. They survive a reboot. The Echo Input
-    does not list them. `guard_detection_sound` is "Guard: Selected Sound
-    Detection" in the app. It does not turn on Guard or its detection.
+19. Alexa's own settings. A change made here changes them on the Echo, and one
+    made in the Alexa app appears here. The app shows a change made here only for
+    `do_not_disturb`. For the others it keeps showing its own last value. They
+    survive a reboot. The Echo Input does not list them. `guard_detection_sound`
+    is "Guard: Selected Sound Detection" in the app. It does not turn on Guard
+    or its detection.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
