@@ -655,7 +655,11 @@ func serveAPI(name string, psk []byte, i *button.Interceptor,
 			func(want map[string]int) error { return device.SetEqualizer(voice.setBands, want) })
 		go device.FollowEqualizer(server.NoteEqualizer)
 		server.UseSettings(alexaSettings())
-		go device.FollowAlexaSettings(server.NoteSettings)
+		voice.event = func(namespace, name string) {
+			if device.IsAlexaSettingEvent(namespace, name) {
+				server.NoteSettings()
+			}
+		}
 		useMuteLevel(server.SpeakerLevel)
 		go func() {
 			device.AwaitVolume(volumeWait)

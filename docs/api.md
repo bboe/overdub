@@ -888,15 +888,22 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | `number.<name>_alarm_and_timer_volume` | `AlertVolume` |
 
 - Alexa owns all 4. A write changes her own setting, she tells Amazon, and she
-  keeps it across a restart and a reboot. So nothing here needs the relay or a
-  property of the daemon's own.
+  keeps it across a restart and a reboot. So setting one
+  needs neither the relay nor a property of the daemon's own.
 - **An `AlertVolume` of 0 mutes the Echo.** audiod sent `MuteChanged 1` with it,
   and `MuteChanged 0` at the next level above 0. So the slider starts at 1. Alexa
   holds a level over 100 to 100.
-- No LIPC event tells of the first 3. For each change PuffinApp logs the event
-  she sends Amazon, under the logcat tag `HR-RouterActor`, so the daemon follows
-  that and reads all 4 again. It also reads them each time logcat starts, for a
-  change made while nothing followed. The minute tick finds one it missed.
+- No LIPC event tells of the first 3. For each change PuffinApp sends Amazon an
+  event through the relay. The relay reads its name as it passes, in every voice
+  mode, and the daemon then reads all 4 again. On donut the event passed 0.3 to
+  1.1 seconds after the write.
+- In Amazon's SDK a change made on the Echo ends in `Changed`, and one that came
+  from the cloud, as from the Alexa app, is a report. PuffinApp holds both names
+  for the first 3, so the daemon takes both.
+- logcat names the same events, under the tag `HR-RouterActor`. It was followed
+  first, but a burst of lines at startup ended the follower.
+- Without the relay, or while Alexa has no session, the minute tick finds a
+  change.
 - A switch that could not be read is left out, so Home Assistant keeps the last
   state. A switch has no missing state, and would show off.
 - The switches are config. The volume is a control, as the speaker's is.

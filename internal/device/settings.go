@@ -3,7 +3,6 @@ package device
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -14,16 +13,15 @@ const (
 	AlertVolume    = "AlertVolume"
 )
 
-var (
-	settingsWatchArgv = []string{"/system/bin/logcat", "-T", "1", "-v", "brief", "-s", "HR-RouterActor:I"}
-
-	settingsEvents = []string{
-		"name=DoNotDisturb",
-		"name=WakeWordConfirmation",
-		"name=SpeechConfirmation",
-		"namespace=Alerts,name=VolumeChanged",
-	}
-)
+var settingsEvents = []string{
+	"Alexa.DoNotDisturb.DoNotDisturbChanged",
+	"Alexa.DoNotDisturb.ReportDoNotDisturb",
+	"SpeechRecognizer.WakeWordConfirmationChanged",
+	"SpeechRecognizer.WakeWordConfirmationReport",
+	"SpeechRecognizer.SpeechConfirmationChanged",
+	"SpeechRecognizer.SpeechConfirmationReport",
+	"Alerts.VolumeChanged",
+}
 
 func AlexaSettingReadBudget() time.Duration { return lipcTimeout + lipcWaitDelay }
 
@@ -39,8 +37,6 @@ func SetAlexaSetting(property string, value int) error {
 	return nil
 }
 
-func FollowAlexaSettings(changed func()) {
-	keepFollowing("alexa settings", settingsWatchArgv, func(line string) bool {
-		return slices.ContainsFunc(settingsEvents, func(event string) bool { return strings.Contains(line, event) })
-	}, changed)
+func IsAlexaSettingEvent(namespace, name string) bool {
+	return slices.Contains(settingsEvents, namespace+"."+name)
 }

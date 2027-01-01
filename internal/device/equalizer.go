@@ -105,27 +105,23 @@ func writeEqualizer(levels map[string]int) error {
 }
 
 func FollowEqualizer(changed func()) {
-	keepFollowing("equalizer", equalizerWatchArgv, func(string) bool { return true }, changed)
-}
-
-func keepFollowing(name string, argv []string, wanted func(string) bool, changed func()) {
 	said := false
 	for {
 		start := time.Now()
-		err := follow(argv, wanted, changed)
+		err := followEqualizer(changed)
 		if time.Since(start) >= volumeRetry {
 			said = false
 		}
 		if !said {
-			log.Printf("%s: %v; retrying every %v, and saying so once", name, err, volumeRetry)
+			log.Printf("equalizer: %v; retrying every %v, and saying so once", err, volumeRetry)
 			said = true
 		}
 		time.Sleep(volumeRetry)
 	}
 }
 
-func follow(argv []string, wanted func(string) bool, changed func()) error {
-	cmd := exec.Command(argv[0], argv[1:]...)
+func followEqualizer(changed func()) error {
+	cmd := exec.Command(equalizerWatchArgv[0], equalizerWatchArgv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -137,9 +133,7 @@ func follow(argv []string, wanted func(string) bool, changed func()) error {
 	changed()
 	sc := bufio.NewScanner(stdout)
 	for sc.Scan() {
-		if wanted(sc.Text()) {
-			changed()
-		}
+		changed()
 	}
 	scanErr := sc.Err()
 	_ = cmd.Process.Kill()
@@ -147,5 +141,5 @@ func follow(argv []string, wanted func(string) bool, changed func()) error {
 	if scanErr != nil {
 		return scanErr
 	}
-	return fmt.Errorf("%s ended: %v", argv[0], waitErr)
+	return fmt.Errorf("%s ended: %v", equalizerWatchArgv[0], waitErr)
 }

@@ -299,7 +299,11 @@ Each entity id is `<domain>.<name>_<suffix>`.
     `alexa_reply` takes each part of Alexa's answer as she says it, so its
     history reads as the whole answer. A part over 255 bytes arrives in
     pieces. The other modes empty it. Amazon does not send what you asked, so
-    only the answer is there. The mode survives a reboot.
+    only the answer is there. `pass through` changes nothing and publishes
+    nothing. In every mode, except on the Echo Input, overdub notices the
+    names of the events Alexa sends, to see a change to one of her settings
+    (19). The mode survives a
+    reboot.
 14. It restarts the whole Dot, Alexa and adb included, not only overdub.
     overdub gives Alexa back her endpoint and lets go of the buttons, then
     asks init to reboot. The Dot is back on the network in about a minute. If

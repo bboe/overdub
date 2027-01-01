@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -409,6 +410,52 @@ func TestOtherEventsReachAmazonUnchanged(t *testing.T) {
 	if got := amazon.got(); len(got) != 1 || got[0] != body {
 		t.Errorf("Amazon got %q, want the event unchanged", got)
 	}
+}
+
+func TestEachEventIsNamedAndReachesAmazonUnchanged(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		client, r, amazon, _ := intercepting(t, nil, errors.New("unused"))
+		r.Intercept(on)
+		var named []string
+		r.OnEvent(func(namespace, name string) { named = append(named, namespace+"."+name) })
+		body := uploadPart("metadata", "application/json",
+			eventPart("Alexa.DoNotDisturb", "DoNotDisturbChanged", `{"enabled":true}`)) +
+			uploadPart("audio", "application/octet-stream", packets(3)) + "\r\n--" + uploadBoundary + "--\r\n"
+		resp := post(t, client, strings.NewReader(body))
+		io.ReadAll(resp.Body)
+		if got := amazon.got(); len(got) != 1 || got[0] != body {
+			t.Errorf("with intercept %v Amazon got %q, want the event unchanged", on, got)
+		}
+		if want := []string{"Alexa.DoNotDisturb.DoNotDisturbChanged"}; !slices.Equal(named, want) {
+			t.Errorf("with intercept %v the events named were %q, want %q", on, named, want)
+		}
+	}
+}
+
+func TestAnUploadReachesAmazonBeforeItEnds(t *testing.T) {
+	first := make(chan string, 1)
+	client, r := proxied(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		buf := make([]byte, 1)
+		io.ReadFull(req.Body, buf)
+		first <- string(buf)
+		io.Copy(io.Discard, req.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	r.OnEvent(func(string, string) {})
+	body, upload := io.Pipe()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		post(t, client, body)
+	}()
+	io.WriteString(upload, uploadPart("metadata", "application/json", recognize("0")))
+	select {
+	case <-first:
+	case <-time.After(5 * time.Second):
+		t.Error("nothing reached Amazon while the upload was open, so every turn waits for its end")
+	}
+	upload.Close()
+	<-done
 }
 
 func TestTheTurnGoesToAmazonWhenInterceptIsOff(t *testing.T) {

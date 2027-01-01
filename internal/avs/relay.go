@@ -43,6 +43,8 @@ type Relay struct {
 	onSpeech func(string)
 	said     chan string
 
+	onEvent func(namespace, name string)
+
 	intercepting atomic.Bool
 	answer       Answerer
 	answering    sync.WaitGroup
@@ -92,6 +94,8 @@ func (r *Relay) OnSpeech(heard func(text string)) {
 	r.onSpeech = heard
 	go r.tell()
 }
+
+func (r *Relay) OnEvent(sent func(namespace, name string)) { r.onEvent = sent }
 
 func (r *Relay) tell() {
 	for text := range r.said {
@@ -153,6 +157,19 @@ func (r *Relay) forward(w http.ResponseWriter, req *http.Request) {
 		var answered bool
 		if body, answered = r.intercept(w, req, id); answered {
 			return
+		}
+	}
+	if r.onEvent != nil && req.Method == http.MethodPost && req.URL.Path == eventsPath {
+		if boundary := boundaryOf(req.Header.Get("Content-Type")); boundary != "" {
+			names := newWatcher(boundary, func(part []byte) {
+				if ev, ok := parseEvent(part); ok {
+					r.onEvent(ev.namespace, ev.name)
+				}
+			})
+			body = struct {
+				io.Reader
+				io.Closer
+			}{io.TeeReader(body, names), req.Body}
 		}
 	}
 	target := *r.target.Load()

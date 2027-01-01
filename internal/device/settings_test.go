@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 )
 
 func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
@@ -38,27 +37,22 @@ func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
 }
 
 func TestOnlyTheSettingsEventsAreNoted(t *testing.T) {
-	argv, retry := settingsWatchArgv, volumeRetry
-	defer func() { settingsWatchArgv, volumeRetry = argv, retry }()
-	const actor = "echo 'I/HR-RouterActor( 3815): Incoming client event:namespace="
-	settingsWatchArgv = []string{"sh", "-c", "echo '--------- beginning of main'\n" +
-		actor + "Alexa.DoNotDisturb,name=DoNotDisturbChanged,'\n" +
-		actor + "SpeechRecognizer,name=WakeWordConfirmationChanged,'\n" +
-		actor + "SpeechRecognizer,name=Recognize,'\n" +
-		actor + "SpeechRecognizer,name=SpeechConfirmationChanged,'\n" +
-		actor + "Speaker,name=VolumeChanged,'\n" +
-		actor + "Alerts,name=VolumeChanged,'\nsleep 60"}
-	noted := make(chan struct{}, 10)
-	go FollowAlexaSettings(func() { noted <- struct{}{} })
-	for i := range 5 {
-		select {
-		case <-noted:
-		case <-time.After(10 * time.Second):
-			t.Fatalf("%d changes were noted, want 4 and the start, for a change made while nothing followed", i)
+	for _, c := range []struct {
+		namespace, name string
+		want            bool
+	}{
+		{"Alexa.DoNotDisturb", "DoNotDisturbChanged", true},
+		{"SpeechRecognizer", "WakeWordConfirmationChanged", true},
+		{"SpeechRecognizer", "SpeechConfirmationChanged", true},
+		{"Alexa.DoNotDisturb", "ReportDoNotDisturb", true},
+		{"SpeechRecognizer", "WakeWordConfirmationReport", true},
+		{"SpeechRecognizer", "SpeechConfirmationReport", true},
+		{"Alerts", "VolumeChanged", true},
+		{"SpeechRecognizer", "Recognize", false},
+		{"Speaker", "VolumeChanged", false},
+	} {
+		if got := IsAlexaSettingEvent(c.namespace, c.name); got != c.want {
+			t.Errorf("%s.%s read as a setting: %v, want %v", c.namespace, c.name, got, c.want)
 		}
-	}
-	time.Sleep(50 * time.Millisecond)
-	if len(noted) != 0 {
-		t.Errorf("%d more were noted: a turn or the volume woke every reading", len(noted))
 	}
 }

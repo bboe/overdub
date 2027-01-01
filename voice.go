@@ -45,6 +45,7 @@ type voiceMode struct {
 	reply  string
 	relay  *avs.Relay
 	note   func()
+	event  func(namespace, name string)
 	answer avs.Answerer
 }
 
@@ -164,6 +165,7 @@ func (v *voiceMode) heard(text string) {
 func (v *voiceMode) serve(relay *avs.Relay) {
 	relay.OnSpeech(v.heard)
 	relay.UseAnswerer(v.answer)
+	relay.OnEvent(v.event)
 	v.mu.Lock()
 	v.relay = relay
 	relay.Watch(v.mode == voiceMonitor)

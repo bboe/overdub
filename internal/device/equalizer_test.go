@@ -120,9 +120,10 @@ func TestALevelAlexaTakesIsNotSetBehindHerBack(t *testing.T) {
 }
 
 func TestEachEqualizerEventIsNoted(t *testing.T) {
-	argv := []string{"sh", "-c", `echo 'EqualizerBandLevelChanged "BASS" 3'; echo 'EqualizerBandLevelChanged "TREBLE" 0'`}
+	defer func(argv []string) { equalizerWatchArgv = argv }(equalizerWatchArgv)
+	equalizerWatchArgv = []string{"sh", "-c", `echo 'EqualizerBandLevelChanged "BASS" 3'; echo 'EqualizerBandLevelChanged "TREBLE" 0'`}
 	noted := 0
-	if err := follow(argv, func(string) bool { return true }, func() { noted++ }); err == nil {
+	if err := followEqualizer(func() { noted++ }); err == nil {
 		t.Error("a watch that ended read as still running, so nothing starts it again")
 	}
 	if noted != 3 {
