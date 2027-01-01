@@ -910,12 +910,14 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   sound, by the app's label and the value `TONE`. The sound itself was not heard.
 - Alexa sends `AcousticSettingChanged` over LIPC for it. Nothing here follows
   that, because the relay already tells of the change.
-- The Alexa app follows a change made here for `DoNotDisturb` only. On donut, with
-  the other 4 set from Home Assistant, the app still showed its own last value
-  minutes later. Amazon had answered each event with a 204.
-- For `AcousticSetting`, a `SetAcousticConfirmation` directive through the relay
-  was tried as well, as the equalizer is set. Alexa then sent the same report as
-  for a change in the app, and the app still did not follow.
+- The Alexa app follows a change made here, but an open app can keep the old value
+  on its page. On donut, with the 4 other than `DoNotDisturb` set by
+  `lipc-set-prop`, it showed all 4 new values once it was closed completely and
+  opened again. Going back one page and in again was not enough, and nothing
+  between the two was tried. The old values read as a change that never reached
+  Amazon.
+- Setting them by a directive through the relay, as the equalizer is set, gave the
+  same result, so it gains nothing.
 - logcat names the same events, under the tag `HR-RouterActor`. It was followed
   first, but a burst of lines at startup ended the follower.
 - Without the relay, or while Alexa has no session, the minute tick finds a
