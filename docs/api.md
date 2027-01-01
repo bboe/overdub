@@ -92,7 +92,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
 | equalizer | `lipc-get-prop` | 1 fork, 80 ms | minute, subscribed |
-| Alexa's 4 settings | `lipc-get-prop` | 4 forks, 80 ms each | minute, subscribed |
+| Alexa's 5 settings | `lipc-get-prop` | 5 forks, 80 ms each | minute, subscribed |
 | button modes | held in memory | -- | minute |
 | adb rule | `/proc/net/tcp`, then `iptables -C` | 1 fork if open | minute |
 | adb keys | `/adb_keys` and `/data/misc/adb/adb_keys` | 2 reads | minute, subscribed |
@@ -877,17 +877,19 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 ## Alexa's settings
 
-- 4 properties of `com.amazon.puffin`, each an integer that `lipc-get-prop`
-  reads and `lipc-set-prop` writes. They are on biscuit, donut and radar.
+- 5 properties of `com.amazon.puffin` that `lipc-get-prop` reads and
+  `lipc-set-prop` writes. Each is an integer, except `AcousticSetting`, which is
+  `NONE` or `TONE`. They are on biscuit, donut and radar.
 
 | entity | property |
 |---|---|
 | `switch.<name>_do_not_disturb` | `DoNotDisturb` |
 | `switch.<name>_start_of_request_sound` | `StartOfRequest` |
 | `switch.<name>_end_of_request_sound` | `EndOfRequest` |
+| `switch.<name>_guard_detection_sound` | `AcousticSetting` |
 | `number.<name>_alarm_and_timer_volume` | `AlertVolume` |
 
-- Alexa owns all 4. A write changes her own setting, she tells Amazon, and she
+- Alexa owns all 5. A write changes her own setting, she tells Amazon, and she
   keeps it across a restart and a reboot. So setting one
   needs neither the relay nor a property of the daemon's own.
 - **An `AlertVolume` of 0 mutes the Echo.** audiod sent `MuteChanged 1` with it,
@@ -895,11 +897,19 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   holds a level over 100 to 100.
 - No LIPC event tells of the first 3. For each change PuffinApp sends Amazon an
   event through the relay. The relay reads its name as it passes, in every voice
-  mode, and the daemon then reads all 4 again. On donut the event passed 0.3 to
+  mode, and the daemon then reads all 5 again. On donut the event passed 0.3 to
   1.1 seconds after the write.
 - In Amazon's SDK a change made on the Echo ends in `Changed`, and one that came
   from the cloud, as from the Alexa app, is a report. PuffinApp holds both names
-  for the first 3, so the daemon takes both.
+  for the first 3, so the daemon takes both. `AcousticSetting` was seen to send
+  each of the 2.
+- `AcousticSetting` is "Guard: Selected Sound Detection" in the Alexa app. It
+  turned on no detector that was watched: `AEDOverallState` and 5 of the
+  `AEDTypeState` properties, smoke, carbon monoxide and broken glass among them,
+  stayed `Disabled` while the app had it on. So the switch is named for the
+  sound, by the app's label and the value `TONE`. The sound itself was not heard.
+- Alexa sends `AcousticSettingChanged` over LIPC for it. Nothing here follows
+  that, because the relay already tells of the change.
 - logcat names the same events, under the tag `HR-RouterActor`. It was followed
   first, but a burst of lines at startup ended the follower.
 - Without the relay, or while Alexa has no session, the minute tick finds a

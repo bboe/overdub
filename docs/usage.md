@@ -251,6 +251,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | number | `alarm_and_timer_volume` | control | 1 to 100% (19) |
 | switch | `do_not_disturb` | config | on: Alexa's calls and notifications are silent (19) |
 | switch | `start_of_request_sound`, `end_of_request_sound` | config | on: Alexa plays a sound (19) |
+| switch | `guard_detection_sound` | config | on: Alexa plays a sound when Guard detects a sound (19) |
 | select | `voice_mode` | config | starts `pass through` (13) |
 | switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
 | button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
@@ -329,7 +330,8 @@ Each entity id is `<domain>.<name>_<suffix>`.
     does not show it. The Echo Input does not list them.
 19. Alexa's own settings. A change made here also changes them for Alexa, and one
     made in the Alexa app appears here. They survive a reboot. The Echo Input
-    does not list them.
+    does not list them. `guard_detection_sound` is "Guard: Selected Sound
+    Detection" in the app. It does not turn on Guard or its detection.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.

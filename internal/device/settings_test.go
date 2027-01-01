@@ -36,6 +36,37 @@ func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
 	}
 }
 
+func TestTheGuardSoundIsReadAndSetAsAWord(t *testing.T) {
+	defer func(c func(context.Context, []string) ([]byte, error)) { lipcCommand = c }(lipcCommand)
+	var asked []string
+	out := ""
+	lipcCommand = func(_ context.Context, argv []string) ([]byte, error) {
+		asked = argv
+		return []byte(out), nil
+	}
+	for _, c := range []struct {
+		out  string
+		want int
+		ok   bool
+	}{{"NONE\n", 0, true}, {"TONE\n", 1, true}, {"CHIME\n", 0, false}, {"", 0, false}} {
+		out = c.out
+		if got, ok := AlexaSetting(GuardSound); ok != c.ok || ok && got != c.want {
+			t.Errorf("%q read as %d, %v; want %d, %v", c.out, got, ok, c.want, c.ok)
+		}
+	}
+	if want := []string{lipcGetPath, "-s", "-q", "com.amazon.puffin", "AcousticSetting"}; !slices.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
+	}
+	for value, word := range []string{"NONE", "TONE"} {
+		if err := SetAlexaSetting(GuardSound, value); err != nil {
+			t.Error(err)
+		}
+		if want := []string{lipcSetPath, "-s", "-q", "com.amazon.puffin", "AcousticSetting", word}; !slices.Equal(asked, want) {
+			t.Errorf("asked %v, want %v", asked, want)
+		}
+	}
+}
+
 func TestOnlyTheSettingsEventsAreNoted(t *testing.T) {
 	for _, c := range []struct {
 		namespace, name string
@@ -47,6 +78,8 @@ func TestOnlyTheSettingsEventsAreNoted(t *testing.T) {
 		{"Alexa.DoNotDisturb", "ReportDoNotDisturb", true},
 		{"SpeechRecognizer", "WakeWordConfirmationReport", true},
 		{"SpeechRecognizer", "SpeechConfirmationReport", true},
+		{"Alexa.EventDetectionSensor.CloudVerification", "AcousticConfirmationChanged", true},
+		{"Alexa.EventDetectionSensor.CloudVerification", "AcousticConfirmationReport", true},
 		{"Alerts", "VolumeChanged", true},
 		{"SpeechRecognizer", "Recognize", false},
 		{"Speaker", "VolumeChanged", false},

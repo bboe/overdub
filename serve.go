@@ -591,17 +591,19 @@ func pressEvent(g button.Gesture) (esphome.EventType, bool) {
 }
 
 func alexaSettings() []esphome.Setting {
-	settings := []esphome.Setting{
-		{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1},
-		{ObjectID: "start_of_request_sound", Name: "Start of request sound", Icon: "mdi:ear-hearing", Max: 1},
-		{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1},
-		{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100},
+	return []esphome.Setting{
+		alexaSetting(device.DoNotDisturb, esphome.Setting{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1}),
+		alexaSetting(device.StartOfRequest, esphome.Setting{ObjectID: "start_of_request_sound", Name: "Start of request sound", Icon: "mdi:ear-hearing", Max: 1}),
+		alexaSetting(device.EndOfRequest, esphome.Setting{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1}),
+		alexaSetting(device.GuardSound, esphome.Setting{ObjectID: "guard_detection_sound", Name: "Guard detection sound", Icon: "mdi:shield-home", Max: 1}),
+		alexaSetting(device.AlertVolume, esphome.Setting{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100}),
 	}
-	for i, property := range []string{device.DoNotDisturb, device.StartOfRequest, device.EndOfRequest, device.AlertVolume} {
-		settings[i].Read = func() (int, bool) { return device.AlexaSetting(property) }
-		settings[i].Set = func(value int) error { return device.SetAlexaSetting(property, value) }
-	}
-	return settings
+}
+
+func alexaSetting(property string, s esphome.Setting) esphome.Setting {
+	s.Read = func() (int, bool) { return device.AlexaSetting(property) }
+	s.Set = func(value int) error { return device.SetAlexaSetting(property, value) }
+	return s
 }
 
 func serveAPI(name string, psk []byte, i *button.Interceptor,

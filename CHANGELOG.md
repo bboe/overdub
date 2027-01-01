@@ -19,7 +19,8 @@ the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Generation) and an Echo Dot (2nd and 3rd Generation). They stay in step with
   the equalizer in the Alexa app.
 - On the same models, Home Assistant shows Alexa's do not disturb, her sounds at
-  the start and end of a request, and the volume of her alarms and timers.
+  the start and end of a request and when Guard detects a sound, and the volume
+  of her alarms and timers.
 
 ### Changed
 
