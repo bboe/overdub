@@ -13,6 +13,7 @@ const (
 	EndOfRequest   = "EndOfRequest"
 	GuardSound     = "AcousticSetting"
 	AlertVolume    = "AlertVolume"
+	AscendingAlarm = "AscendingAlarm"
 )
 
 var tones = []string{"NONE", "TONE"}
@@ -30,6 +31,8 @@ var settingsEvents = []string{
 	"Alexa.EventDetectionSensor.CloudVerification.AcousticConfirmationReport",
 	"Alerts.VolumeChanged",
 	"Notifications.VolumeChanged",
+	"Alerts.AlarmVolumeRampChanged",
+	"Alerts.AlarmVolumeRampReport",
 	"Settings.SettingsUpdated",
 }
 

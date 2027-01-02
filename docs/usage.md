@@ -252,6 +252,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | switch | `do_not_disturb` | config | on: Alexa's calls and notifications are silent (19) |
 | switch | `start_of_request_sound`, `end_of_request_sound` | config | on: Alexa plays a sound (19) |
 | switch | `guard_detection_sound` | config | on: Alexa plays a sound when Guard detects a sound (19) |
+| switch | `gradually_increase_alarm_volume` | config | on: an alarm starts quietly and gets louder (19) |
 | select | `voice_mode` | config | starts `pass through` (13) |
 | switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
 | button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
@@ -337,7 +338,8 @@ Each entity id is `<domain>.<name>_<suffix>`.
     speaker connected. Home Assistant shows the one in use, and the app can show
     an old one after the connection changes.
     `guard_detection_sound` is "Guard: Selected Sound Detection" in the app. It
-    does not turn on Guard or its detection.
+    does not turn on Guard or its detection. `gradually_increase_alarm_volume`
+    does not change timers.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.

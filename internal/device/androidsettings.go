@@ -13,6 +13,8 @@ import (
 const (
 	updateSettingsReceiver = "amazon.speech.sim/com.amazon.headless.controller.devicesettings.SystemUpdateSettingsDirectiveReceiver"
 	guardSoundKey          = "Alexa.EventDetectionSensor.CloudVerification.acousticConfirmation"
+	ascendingAlarmKey      = "com.amazon.alexa.ascendingAlarmVolume"
+	ascendingAlarmSavedKey = "com.amazon.alexa.ascendingAlarmVolumeEnabled"
 	confirmationTable      = "deviceSettings"
 )
 
@@ -23,6 +25,7 @@ var (
 	appTimeout         = 5 * time.Second
 	androidSettle      = 4 * time.Second
 	secureSettingsPath = "/data/system/users/0/settings_secure.xml"
+	systemSettingsPath = "/data/system/users/0/settings_system.xml"
 	confirmationDBPath = "/data/data/amazon.speech.sim/databases/deviceSettingsDatabase.db"
 )
 
@@ -53,6 +56,12 @@ func androidSetting(property string) (int, bool) {
 		}
 		value := slices.Index(tones, sound)
 		return value, value >= 0
+	case AscendingAlarm:
+		saved, ok := savedSetting(systemSettingsPath, ascendingAlarmSavedKey)
+		if saved == "1" {
+			return 1, ok
+		}
+		return 0, ok
 	case StartOfRequest, EndOfRequest:
 		c := confirmations[property]
 		second, ok := secureSetting(c.secondKey)
@@ -64,8 +73,10 @@ func androidSetting(property string) (int, bool) {
 	return 0, false
 }
 
-func secureSetting(key string) (value string, ok bool) {
-	saved, err := os.ReadFile(secureSettingsPath)
+func secureSetting(key string) (value string, ok bool) { return savedSetting(secureSettingsPath, key) }
+
+func savedSetting(path, key string) (value string, ok bool) {
+	saved, err := os.ReadFile(path)
 	if err != nil || !strings.Contains(string(saved), "</settings>") {
 		return "", false
 	}
@@ -105,7 +116,9 @@ func setAndroidSetting(direct Direct, property string, value int) error {
 		}
 		return setAndroidAlarm(direct, value)
 	case GuardSound:
-		err = setAndroidGuardSound(tones[value])
+		err = updateSetting(guardSoundKey, tones[value])
+	case AscendingAlarm:
+		err = updateSetting(ascendingAlarmKey, []string{"disabled", "enabled"}[value])
 	case StartOfRequest, EndOfRequest:
 		err = setConfirmation(direct, confirmations[property], value)
 	default:
@@ -131,8 +144,8 @@ func setAndroidAlarm(direct Direct, level int) error {
 	return landed(func() (int, bool) { return androidSetting(AlertVolume) }, level)
 }
 
-func setAndroidGuardSound(tone string) error {
-	payload, err := json.Marshal(map[string]any{"settings": []map[string]string{{"key": guardSoundKey, "value": tone}}})
+func updateSetting(key, value string) error {
+	payload, err := json.Marshal(map[string]any{"settings": []map[string]string{{"key": key, "value": value}}})
 	if err != nil {
 		return err
 	}

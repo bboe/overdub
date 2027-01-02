@@ -15,16 +15,19 @@ import (
 
 func settingsOnAndroid(t *testing.T, run func(argv []string) (string, error)) (save func(name, value string)) {
 	t.Helper()
-	app, command, saved, db, poll, settle := appProcessPath, androidCommand, secureSettingsPath, confirmationDBPath, equalizerPoll, androidSettle
+	app, command, db, poll, settle := appProcessPath, androidCommand, confirmationDBPath, equalizerPoll, androidSettle
+	secure, system := secureSettingsPath, systemSettingsPath
 	t.Cleanup(func() {
-		appProcessPath, androidCommand, secureSettingsPath, confirmationDBPath = app, command, saved, db
+		appProcessPath, androidCommand, confirmationDBPath = app, command, db
 		equalizerPoll, androidSettle = poll, settle
+		secureSettingsPath, systemSettingsPath = secure, system
 	})
 	appProcessPath = filepath.Join(t.TempDir(), "app_process")
 	if err := os.WriteFile(appProcessPath, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	secureSettingsPath = filepath.Join(t.TempDir(), "settings_secure.xml")
+	systemSettingsPath = filepath.Join(t.TempDir(), "settings_system.xml")
 	confirmationDBPath = filepath.Join(t.TempDir(), "deviceSettingsDatabase.db")
 	equalizerPoll, androidSettle = time.Millisecond, 20*time.Millisecond
 	androidCommand = func(_ context.Context, argv []string) ([]byte, error) {
@@ -32,13 +35,19 @@ func settingsOnAndroid(t *testing.T, run func(argv []string) (string, error)) (s
 		return []byte(out), err
 	}
 	return func(name, value string) {
-		text := "<settings version=\"131\">\n  <setting id=\"1\" name=\"other\" value=\"true\" package=\"a\" />\n"
-		if name != "" {
-			text += "  <setting id=\"2\" name=\"" + name + "\" value=\"" + value + "\" package=\"amazon.speech.sim\" />\n"
-		}
-		if err := os.WriteFile(secureSettingsPath, []byte(text+"</settings>\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		t.Helper()
+		saveSettings(t, secureSettingsPath, name, value)
+	}
+}
+
+func saveSettings(t *testing.T, path, name, value string) {
+	t.Helper()
+	text := "<settings version=\"131\">\n  <setting id=\"1\" name=\"other\" value=\"true\" package=\"a\" />\n"
+	if name != "" {
+		text += "  <setting id=\"2\" name=\"" + name + "\" value=\"" + value + "\" package=\"amazon.speech.sim\" />\n"
+	}
+	if err := os.WriteFile(path, []byte(text+"</settings>\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -92,6 +101,40 @@ func TestTheGuardSoundOnAndroidIsASecureSetting(t *testing.T) {
 	}
 	if _, ok := AlexaSetting(GuardSound); ok {
 		t.Error("a file cut short read as off")
+	}
+}
+
+func TestTheGradualAlarmOnAndroidIsASystemSetting(t *testing.T) {
+	var sent []string
+	saved := ""
+	settingsOnAndroid(t, func(argv []string) (string, error) {
+		sent = argv
+		saveSettings(t, systemSettingsPath, "com.amazon.alexa.ascendingAlarmVolumeEnabled", saved)
+		return "", nil
+	})
+	if _, ok := AlexaSetting(AscendingAlarm); ok {
+		t.Error("a missing file read as off")
+	}
+	saveSettings(t, systemSettingsPath, "", "")
+	if got, ok := AlexaSetting(AscendingAlarm); got != 0 || !ok {
+		t.Errorf("never set, it read %d, %v; want off", got, ok)
+	}
+	for _, c := range []struct {
+		value       int
+		saved, word string
+	}{{1, "1", "enabled"}, {0, "0", "disabled"}} {
+		saved = c.saved
+		if err := SetAlexaSetting(nil, AscendingAlarm, c.value); err != nil {
+			t.Error(err)
+		}
+		want := []string{amPath, "broadcast", "-n", updateSettingsReceiver, "-a", "com.amazon.speech.System_UpdateSettings",
+			"--es", "payload", `{"settings":[{"key":"com.amazon.alexa.ascendingAlarmVolume","value":"` + c.word + `"}]}`}
+		if !slices.Equal(sent, want) {
+			t.Errorf("sent %q, want %q", sent, want)
+		}
+	}
+	if SetAlexaSetting(nil, AscendingAlarm, 1) == nil {
+		t.Error("a change that never landed read as made")
 	}
 }
 

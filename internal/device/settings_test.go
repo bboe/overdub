@@ -36,6 +36,27 @@ func TestAnAlexaSettingIsReadAndSetOverLIPC(t *testing.T) {
 	}
 }
 
+func TestEachWholeNumberSettingHasItsOwnProperty(t *testing.T) {
+	defer func(c func(context.Context, []string) ([]byte, error)) { lipcCommand = c }(lipcCommand)
+	var asked []string
+	lipcCommand = func(_ context.Context, argv []string) ([]byte, error) {
+		asked = argv
+		return []byte("1\n"), nil
+	}
+	for setting, property := range map[string]string{
+		DoNotDisturb:   "DoNotDisturb",
+		StartOfRequest: "StartOfRequest",
+		EndOfRequest:   "EndOfRequest",
+		AlertVolume:    "AlertVolume",
+		AscendingAlarm: "AscendingAlarm",
+	} {
+		AlexaSetting(setting)
+		if want := []string{lipcGetPath, "-i", "-q", "com.amazon.puffin", property}; !slices.Equal(asked, want) {
+			t.Errorf("asked %v, want %v", asked, want)
+		}
+	}
+}
+
 func TestTheGuardSoundIsReadAndSetAsAWord(t *testing.T) {
 	defer func(c func(context.Context, []string) ([]byte, error)) { lipcCommand = c }(lipcCommand)
 	var asked []string
@@ -81,6 +102,8 @@ func TestOnlyTheSettingsEventsAreNoted(t *testing.T) {
 		{"Alexa.EventDetectionSensor.CloudVerification", "AcousticConfirmationChanged", true},
 		{"Alexa.EventDetectionSensor.CloudVerification", "AcousticConfirmationReport", true},
 		{"Alerts", "VolumeChanged", true},
+		{"Alerts", "AlarmVolumeRampChanged", true},
+		{"Alerts", "AlarmVolumeRampReport", true},
 		{"SpeechRecognizer", "Recognize", false},
 		{"Notifications", "VolumeChanged", true},
 		{"Settings", "SettingsUpdated", true},

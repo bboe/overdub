@@ -598,6 +598,7 @@ func alexaSettings(android bool, direct device.Direct) []esphome.Setting {
 		alexaSetting(direct, device.EndOfRequest, esphome.Setting{ObjectID: "end_of_request_sound", Name: "End of request sound", Icon: "mdi:check-circle", Max: 1}),
 		alexaSetting(direct, device.GuardSound, esphome.Setting{ObjectID: "guard_detection_sound", Name: "Guard detection sound", Icon: "mdi:shield-home", Max: 1}),
 		alexaSetting(direct, device.AlertVolume, esphome.Setting{ObjectID: "alarm_and_timer_volume", Name: "Alarm and timer volume", Icon: "mdi:alarm", Min: 1, Max: 100}),
+		alexaSetting(direct, device.AscendingAlarm, esphome.Setting{ObjectID: "gradually_increase_alarm_volume", Name: "Gradually increase alarm volume", Icon: "mdi:volume-plus", Max: 1}),
 	}
 	if !android {
 		offered = append(offered, alexaSetting(direct, device.DoNotDisturb, esphome.Setting{ObjectID: "do_not_disturb", Name: "Do not disturb", Icon: "mdi:minus-circle", Max: 1}))

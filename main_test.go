@@ -300,11 +300,18 @@ func TestTheSensorTickRespectsTheFloor(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAndroidEchoOffersNoDoNotDisturb(t *testing.T) {
-	for _, android := range []bool{false, true} {
-		offered := slices.ContainsFunc(alexaSettings(android, nil), func(s esphome.Setting) bool { return s.ObjectID == "do_not_disturb" })
-		if offered == android {
-			t.Errorf("with android %v, do not disturb is offered: %v", android, offered)
+func TestEachModelOffersTheSettingsItKeeps(t *testing.T) {
+	want := []string{"start_of_request_sound", "end_of_request_sound", "guard_detection_sound", "alarm_and_timer_volume", "gradually_increase_alarm_volume"}
+	for _, android := range []bool{true, false} {
+		if !android {
+			want = append(want, "do_not_disturb")
+		}
+		var offered []string
+		for _, s := range alexaSettings(android, nil) {
+			offered = append(offered, s.ObjectID)
+		}
+		if !slices.Equal(offered, want) {
+			t.Errorf("with android %v, it offers %v, want %v", android, offered, want)
 		}
 	}
 }

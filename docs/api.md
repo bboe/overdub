@@ -92,7 +92,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | registration | `map.db`, read twice | 2 reads, 50 ms apart | minute, subscribed |
 | Bluetooth name | `btclient`, then `bt_config.conf`, only over Bluetooth | 340 to 350 ms | minute, subscribed |
 | equalizer | `lipc-get-prop` | 1 fork, 80 ms | minute, subscribed |
-| Alexa's 5 settings | `lipc-get-prop` | 5 forks, 80 ms each | minute, subscribed |
+| Alexa's 6 settings | `lipc-get-prop` | 6 forks, 80 ms each | minute, subscribed |
 | button modes | held in memory | -- | minute |
 | adb rule | `/proc/net/tcp`, then `iptables -C` | 1 fork if open | minute |
 | adb keys | `/adb_keys` and `/data/misc/adb/adb_keys` | 2 reads | minute, subscribed |
@@ -879,7 +879,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 
 ## Alexa's settings
 
-- 5 properties of `com.amazon.puffin` that `lipc-get-prop` reads and
+- 6 properties of `com.amazon.puffin` that `lipc-get-prop` reads and
   `lipc-set-prop` writes. Each is an integer, except `AcousticSetting`, which is
   `NONE` or `TONE`. They are on biscuit, donut and radar. cupcake has no LIPC:
   see "Alexa's settings on cupcake" below.
@@ -891,8 +891,9 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | `switch.<name>_end_of_request_sound` | `EndOfRequest` |
 | `switch.<name>_guard_detection_sound` | `AcousticSetting` |
 | `number.<name>_alarm_and_timer_volume` | `AlertVolume` |
+| `switch.<name>_gradually_increase_alarm_volume` | `AscendingAlarm` |
 
-- Alexa owns all 5. A write changes her own setting, she tells Amazon, and she
+- Alexa owns all 6. A write changes her own setting, she tells Amazon, and she
   keeps it across a restart and a reboot. So setting one
   needs neither the relay nor a property of the daemon's own.
 - donut keeps one `AlertVolume` and one equalizer for all outputs: an alarm volume
@@ -903,7 +904,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   holds a level over 100 to 100.
 - No LIPC event tells of the first 3. For each change PuffinApp sends Amazon an
   event through the relay. The relay reads its name as it passes, in every voice
-  mode, and the daemon then reads all 5 again. On donut the event passed 0.3 to
+  mode, and the daemon then reads all 6 again. On donut the event passed 0.3 to
   1.1 seconds after the write.
 - In Amazon's SDK a change made on the Echo ends in `Changed`, and one that came
   from the cloud, as from the Alexa app, is a report. PuffinApp holds both names
@@ -916,8 +917,21 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
   sound, by the app's label and the value `TONE`. The sound itself was not heard.
 - Alexa sends `AcousticSettingChanged` over LIPC for it. Nothing here follows
   that, because the relay already tells of the change.
+- `AscendingAlarm` is "Gradually increase alarm volume" in the app, and its
+  events are `Alerts.AlarmVolumeRampChanged` and `AlarmVolumeRampReport`. On
+  donut, the mixer's alarm level read 2 at 18 seconds into an alarm, 12 at 32 and
+  its full 42 at 77. With the switch off it stayed at 42, as it did for a timer
+  with the switch on. cupcake, recorded from its jack at 100%, took 45 seconds to
+  rise 30 dB out of the noise to its full level. With the switch off it was at
+  full level in under 0.5 seconds, and a timer did not ramp.
+- The app showed it on for donut and cupcake after Home Assistant set it. Turned
+  off in the app, it went off in Home Assistant, tried on donut only.
+- On donut the ramp outlives the alarm. Stopped after 23 seconds, the level still
+  climbed to the end. `AlertVolume` read 52 throughout, so the slider did not move.
+- cupcake ramps inside the alarm's player, so the slider did not move there either.
+  Her alarm app reads a value never set as off, and so does the switch.
 - The Alexa app follows a change made here, but an open app can keep the old value
-  on its page. On donut, with the 4 other than `DoNotDisturb` set by
+  on its page. On donut, with the first 5 other than `DoNotDisturb` set by
   `lipc-set-prop`, it showed all 4 new values once it was closed completely and
   opened again. Going back one page and in again was not enough, and nothing
   between the two was tried. The old values read as a change that never reached
@@ -945,6 +959,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 | `end_of_request_sound` | `SpeechRecognizer::speechConfirmation`, the same | `SetSpeechConfirmation` through the relay |
 | `guard_detection_sound` | a secure setting, in `settings_secure.xml` | an `am broadcast` of `System.UpdateSettings` |
 | `alarm_and_timer_volume` | `STREAM_ALARM` in `dumpsys audio` | `Notifications.SetVolume` through the relay |
+| `gradually_increase_alarm_volume` | a system setting, in `settings_system.xml` | the same broadcast as the Guard sound |
 
 - The files are read because `settings get` starts a Java process: 1.4 seconds of
   CPU for each key.
@@ -980,7 +995,7 @@ Chosen by what the reading costs and whether anybody would look for it sooner.
 - She writes the saved level to the route in use, so one set on the jack also
   becomes Bluetooth's after the first alarm there. Bluetooth starts at 30, the
   top, and an alarm over it played there alone.
-- The app followed a change to each of the 4, and a change made in the app arrived
+- The app followed a change to each of the first 4, and a change made in the app arrived
   in 2 to 3 seconds. The daemon reads 3 seconds after the event, because Android
   saves its secure settings up to 2 seconds late.
 - **Do not disturb is left out.** Amazon holds it. A change made on the Echo
