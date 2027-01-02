@@ -860,8 +860,9 @@ def reboot_and_wait(name: str) -> None:
             f"The Dot did not start again within {MOVE_WAIT} seconds of the reboot"
             " that starts the daemon.",
         )
-    wait_for(lambda: bounded(lambda: bool(overdub_pid())), seconds=60)
-    pid = overdub_pid()
+    pid = wait_for_pid(seconds=60)
+    if pid is None:
+        fail("daemon", "adb went away during the check after the reboot.")
     if not pid:
         warn(
             "daemon",
@@ -1075,8 +1076,7 @@ def restart(name: str) -> None:
             " was sent. Run this again, or reboot.",
         )
     shell("start overdub")
-    wait_for(lambda: bool(overdub_pid()), seconds=15)
-    new = overdub_pid()
+    new = wait_for_pid(seconds=15)
     if new is None:
         fail("daemon", "adb went away during the restart check.")
     if not new:
@@ -1517,6 +1517,19 @@ def wait_for_boot() -> None:
             f"The Dot did not finish booting within {MOVE_WAIT} seconds. Nothing was"
             " restarted or rebooted.",
         )
+
+
+def wait_for_pid(*, seconds: float) -> str | None:
+    pid: str | None = None
+
+    def found() -> bool:
+        nonlocal pid
+        pid = None
+        pid = overdub_pid()
+        return bool(pid)
+
+    wait_for(lambda: bounded(found), seconds=seconds)
+    return pid
 
 
 def warn(label: str, *lines: str) -> None:

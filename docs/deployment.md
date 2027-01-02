@@ -87,6 +87,10 @@
   last `ps` field against the binary's path. This works because this toolbox's
   `ps` prints `argv[0]` alone. A `ps` that printed the whole command line would
   match the name instead, and both would report success having done nothing.
+- After a start, the installer keeps the first pid it finds. A second look can
+  miss a daemon that is running: on the Echo Input its restart through `runcon`
+  keeps the pid, and `ps` reads `/system/bin/runcon` for that moment. 3 of 24
+  starts showed it there. The installer then said the daemon did not start.
 
 ## Going back after an update
 
