@@ -3,6 +3,7 @@ package device
 import "testing"
 
 func TestRebootAsksInitThroughPowerctl(t *testing.T) {
+	verityMode(t, "disabled")
 	oldSet := setProp
 	defer func() { setProp = oldSet }()
 	var key, value string

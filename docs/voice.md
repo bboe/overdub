@@ -160,6 +160,16 @@ Measured on cupcake, Fire OS 6, with a US account.
 - The recognizer gives `Dialog` back before the answer plays, so the answer is
   not ducked. The clip started 20 ms after the release in 2 of 3 turns.
 
+## Why octave has no voice modes
+
+- Both halves need a permanent root. The certificate goes under `/system`,
+  which verity seals there: docs/deployment.md, "A sealed system".
+- The gateway Alexa saves is in `/data`, so it outlives a reboot, and the relay
+  does not. After a power cut she would dial a relay that is gone, with no root
+  left to point her back.
+- So the daemon starts no relay there, and offers neither the voice select nor
+  the satellite. `--uninstall` has nothing of Alexa's to undo.
+
 ## What it changes
 
 - `com.amazon.puffin AVSEndpoint`, a property outside this daemon's namespace.

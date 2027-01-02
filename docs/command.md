@@ -122,6 +122,9 @@ Measured 2026-11-14 from the Dot, with its own identity.
   that: it RSA-OAEP decrypts the wrapped key and writes the AES key to stdout.
   overdub does the AES-CBC decrypt itself, so the token is assembled in the
   daemon, never in the helper.
+- octave has the same store, but its data key is not wrapped: it is the base64 of
+  the 16-byte AES key, with a newline and no `AES-ECB+` marker. So a value that
+  decodes to 16 bytes is used as it is, and no helper runs.
 - The helper loads no MAP class. It installs the keystore provider and calls
   `ActivityThread.systemMain()` for the application context API 25 wants, then
   uses only `java.security` and `javax.crypto`. Nothing here breaks when
@@ -226,8 +229,9 @@ Measured 2026-11-14 on overdub-test, one command per variant.
   docs/api.md has the tick.
 - Fire OS 5 read `dumpsys account`. Fire OS 6 has no account service: the
   call answers `Can't find service: account`, so on it the old reading was
-  never taken and the sensor stayed unknown. The Echo Input is the exception:
-  it has the service, and its registration is read there, as docs/api.md says.
+  never taken and the sensor stayed unknown. The Echo Input and octave are the
+  exceptions: they have the service, and their registration is read there, as
+  docs/api.md says.
 - `commandReady` fails open on the reading. "Not registered" hides the box; a
   reading that could not be taken does not. That is the one case where the box
   is offered and still fails, and the failure names the store.

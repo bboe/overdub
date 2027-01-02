@@ -36,6 +36,9 @@ var (
 )
 
 func SetADBKeys(text string) (int, error) {
+	if err := refuseSealed(); err != nil {
+		return 0, err
+	}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return 0, ErrNoADBKeys

@@ -29,8 +29,8 @@ Dot joins a synchronized group.
   Music Assistant dials it. This reuses the mDNS responder and the firewall
   helpers, at the cost of the multi-server admission rules.
 - Roles `player@v1` and `controller@v1`. The player takes formats **`flac`,
-  then `pcm`**, at 48000 Hz, then the same two at 44100 Hz; stereo, 16-bit. A
-  server takes the first it can encode, until the Dot asks for another
+  then `pcm`**, at 48000 Hz, then the same two at 44100 Hz, which octave leaves
+  out; stereo, 16-bit. A server takes the first it can encode, until the Dot asks for another
   ("Following the output" below).
   - Stereo on every output. The speaker path sums the channels: through a
     2-channel AudioTrack, a sweep in either channel alone played, and one with
@@ -544,6 +544,11 @@ buffer and keeps it open. Each reaches the player and the session.
   the other rate is converted once either way.
 - biscuit, donut and radar play a 44.1 kHz stream about 17 ms late, so that much
   is counted (docs/audio.md).
+- Asking is not enough on octave, whose speaker plays a 44.1 kHz stream late
+  (docs/audio.md). Music Assistant sent 44.1 kHz to a speaker that had asked for
+  48. So `Config.Rates` limits what octave offers to 48 kHz, on every output,
+  and the server converts. Over Bluetooth it still declares Bluetooth's lead and
+  buffer.
 - Not 44.1 kHz everywhere. The speaker would then resample every stream, and a
   48 kHz source twice.
 - The output is read every 2.5 seconds (`outputEvery`), about 1 ms a read.

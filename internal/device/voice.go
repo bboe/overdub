@@ -165,6 +165,9 @@ func Trusted(path string, pem []byte) bool {
 }
 
 func Trust(paths []string, pem []byte) error {
+	if err := refuseSealed(); err != nil {
+		return err
+	}
 	if err := remount("rw"); err != nil {
 		return err
 	}

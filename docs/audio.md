@@ -124,10 +124,11 @@ every client into it. Alexa is one of those clients.
   and radar's speaker is 9 off. Both of donut's are 13 to 16 off, though the
   difference between them agrees within 4. So the figures here are ours, not Amazon's.
 
-### OpenSL ES, on cupcake
+### OpenSL ES, on cupcake and octave
 
-- cupcake has AudioFlinger and no `libmixerAPI.so`, so `audio_android.c` picks
-  `sles_android.c` at the first open. It plays on Android's music stream.
+- Both have AudioFlinger and no `libmixerAPI.so`, so `audio_android.c` picks
+  `sles_android.c` at the first open. It plays on Android's music stream. The
+  numbers are cupcake's unless they name octave.
 - `audioserver` owns the PCM there, so the output is found by that process.
 - The queue is 16 blocks of 10 ms, and behind it the track holds 6,144 frames,
   128 ms, which the queue's own count leaves out. So `audio_pending` is the
@@ -143,6 +144,17 @@ every client into it. Alexa is one of those clients.
 - Started on 1 block, the player could run empty before the second, and the
   depth then read 20 ms high for as long as it stayed open. So it starts when
   the queue is full, or when the writer rests with less than that.
+- On octave over Bluetooth, the writer sends 5 seconds of silence after a stream,
+  before `rest`, so the next stream reuses the player. There a player opened
+  again at once often played at the Echo's own volume index, not the speaker's:
+  7 of 9 quick starts were 14 dB down. With the silence, none of 9 were.
+  - A stream that starts just after those 5 seconds can still play too quietly.
+  - It does not make the timing better: each connection and each opened player
+    has its own error.
+  - A chime in those 5 seconds joins behind the full queue and track, about 450
+    ms later than on a new player. So the silence follows a stream alone, and
+    never plays on the speaker or the jack.
+  - cupcake is not measured, and does not do it.
 - `rest` waits another 400 ms before it closes the player, because closing
   drops what the track still holds. Over Bluetooth the last frame was taken
   between 227 and 331 ms after the queue ran empty. On the jack, the chime's
@@ -165,6 +177,19 @@ every client into it. Alexa is one of those clients.
   ms behind a donut, so 120 ms are added. The mixer takes 1,152 frames, 24 ms,
   at a time, so these readings are marked `Bursty`, as Bluetooth's are. The
   Echo Input was then 13, 19 and 24 ms behind.
+- On octave a 48 kHz track goes straight to the fast mixer, so it skips the
+  pipe: `dumpsys media.audio_flinger` marks it `F`. Its PCM runs 6 channels in
+  periods of 768 frames with a buffer of 1,536. With cupcake's 120 ms added, its
+  speaker played 71, 71, 66 and 72 ms ahead of a donut beside it, by the same
+  microphone. So `OutputLagMS` takes 70 ms off the 120 there, and 4 starts were
+  then 3.1 ms ahead, 0.6 behind, 0.5 ahead and 0.3 behind. The correction is
+  measured, not derived.
+- A 44.1 kHz track cannot take that path. AudioFlinger resamples it in the
+  normal mixer and it crosses the pipe, uncounted: 3 starts played 142 to 144
+  ms behind a donut. A fixed correction does not fix it: with 143 ms taken off,
+  10 starts were 3 to 35 ms behind. At 48 kHz, 7 of 8 starts were within 3 ms
+  and one was 6.5 ahead. So octave offers a Sendspin server 48 kHz alone
+  (docs/sendspin.md, "Following the output").
 - Sync over Bluetooth is below, with its 257 ms.
 
 ### The writer
@@ -199,8 +224,9 @@ every client into it. Alexa is one of those clients.
   a new player takes up to 446 ms, its queue and its track over Bluetooth, so
   there it waits for 48. The chime is 40 blocks at most, so the count runs on
   from one sound to the next.
-- The writer stops when nothing plays, and the output reaches standby on its
-  own. Writing silence would hold the amp awake for the life of the daemon.
+- The writer stops when nothing plays, apart from octave's 5 seconds above, and
+  the output reaches standby on its own. Writing silence for good would hold the
+  amp awake for the life of the daemon.
 - `chime_android.go` and the C beside it need `GOOS=android` and an NDK, so no
   test covers them. The mixer and `Stream` are plain Go and fully tested.
 
@@ -457,6 +483,10 @@ one at a time, as there is one player.
   150 ms early. With 257, by microphone, it was 2, 14 and 37 ms early in 3
   starts. Within a start each speaker held to 0.2 ms, so what is left comes
   from the start.
+- octave uses cupcake's 257 too. Beside a donut on its own speaker, the same JBL
+  Go 3 was between 10 ms early and 21 late in 10 starts at 48 kHz, 16 late at
+  the median. In 5 at 44.1 kHz it was between 4 early and 23 late. The link runs
+  at 44.1 kHz, so offering 48 kHz alone costs a conversion there and no sync.
 - Each figure belongs to one speaker model: a speaker's own buffer is part of
   it. The output delay can only make another one earlier, and it applies on
   every route.
@@ -676,8 +706,36 @@ I/PuffinApp( 1003): [e:5f] FocusManager:releaseChannel:channelName=Dialog
   lines` where her focus lines had been. A live follower reads them as they
   arrive and caught every one. So read her focus by following, not by dumping.
 - Fire OS 5 read `MediaFocusControl` from `system_server`, which logged
-  Android's focus requests. Fire OS 6 has no Android audio stack, and nothing
-  logs that tag.
+  Android's focus requests. biscuit, radar and donut have no Android audio
+  stack, and nothing logs that tag there.
+
+### Android's focus, on octave
+
+- octave's Alexa logs neither `PuffinApp` nor `GALACTUS` focus lines, so the
+  watcher follows `MediaFocusControl` there and nothing else:
+
+```
+AudioFocus  requestAudioFocus() from uid/pid 10044/2911 clientId=... req=3
+AudioFocus  abandonAudioFocus() from uid/pid 10044/2911 clientId=...
+```
+
+- `req` is the kind of focus. Her music asks for 1, a full gain, and holds
+  `Content`. Her speech and her timers both ask for 3, a transient gain that
+  lets others duck. A client under `amazon.alexa.alerts` holds `Alert`, and any
+  other transient gain counts as her speech.
+- Each client holds and gives back its own, so none of the handover above
+  applies, and 2 of a kind are held apart. A holder whose process is gone is dropped on the sweep.
+- During her reply to a typed command a 440 Hz tone fell 14 dB, which is 20%,
+  and came back after it, over the speaker and over Bluetooth.
+- Her listening asks for 3 as well, under a client of its own. The 2 lines differ
+  only in 2 hashes that change with the process, so nothing says which one
+  listens. So `playing` reads `dialog` from the wake word on, and a hold whose
+  release was missed lasts 15 minutes, not 1. Her reply's client
+  asked 15 ms before the listening one gave its hold back, so the duck held
+  across the 2: a tone fell at the wake word and came back after the answer.
+- In a group with a donut, only octave ducked for her reply, and the donut kept
+  its level. Her music took octave out of the group, and the donut played on.
+- A timer read `alert` in `playing`. Its effect on a stream was not heard.
 
 ## A clip in the mixer
 

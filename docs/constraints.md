@@ -4,11 +4,15 @@
 
 - overdub runs on unlocked Fire OS 6. It has no `app_process`, AudioFlinger or
   OpenSL ES, and sound goes through Amazon's mixer. A Fire OS 5 Dot needs a
-  release from before the move. cupcake is the exception: its Fire OS 6 is
-  full Android, and docs/hardware.md has what that costs.
+  release from before the move. cupcake and octave are the exceptions: their
+  Fire OS 6 is full Android, and docs/hardware.md has what that costs.
+- octave is not unlocked. Its root is temporary and a reboot ends it, so the
+  daemon and the installer write nothing under `/system` there and never
+  reboot it. docs/deployment.md, "A sealed system", has the signal and the
+  rest.
 - `GOARCH=arm` is required. Every model runs a 32-bit ARM userspace,
-  `armeabi-v7a`: biscuit and radar on an `armv7l` kernel, cupcake and
-  donut on an arm64 one (`armv8l`).
+  `armeabi-v7a`: biscuit and radar on an `armv7l` kernel, cupcake, donut and
+  octave on an arm64 one (`armv8l`).
 - `struct input_event` is 16 bytes there and 24 bytes in a 64-bit userspace. A
   wrong-arch build would desynchronize every evdev read, not fail.
 - `internal/evdev` asserts an 8-byte `syscall.Timeval` at compile time, so a
@@ -20,10 +24,10 @@
 ## cgo and the mixer
 
 - Amazon's mixer is the only way to make a sound that is mixed with Alexa's
-  rather than fighting it, except on cupcake, where OpenSL ES is. `internal/audio` reaches it through cgo for the
+  rather than fighting it, except on cupcake and octave, where OpenSL ES is. `internal/audio` reaches it through cgo for the
   chime and the Sendspin stream, loading `libmixerAPI.so` with `dlopen`.
 - So the target is `GOOS=android`, and the build needs an NDK. `libmixerAPI.so`
-  is stock on the device. cupcake lacks it, so the same binary falls back to
+  is stock on the device. cupcake and octave lack it, so the same binary falls back to
   `libOpenSLES.so`, loaded the same way: linked, it would stop the binary
   starting on every other model.
 - `chime_android.go` builds only for `android` with cgo. Elsewhere
@@ -132,7 +136,8 @@
 
 ## Alexa's session
 
-- It runs on every Dot that installs the daemon, whatever the voice mode. The
+- It runs on every Dot that installs the daemon, whatever the voice mode, except
+  octave: docs/voice.md, "Why octave has no voice modes". The
   mode chooses only what the relay does with the session, so `pass through`
   still exercises the install and the uninstall.
 - One LIPC property outside this daemon's namespace is written,

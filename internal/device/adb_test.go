@@ -135,6 +135,7 @@ func fakeKeyDir(t *testing.T) {
 	adbKeyDir = filepath.Join(root, "adb")
 	adbKeyFile = filepath.Join(adbKeyDir, "adb_keys")
 	adbSystemKey = filepath.Join(root, "adb_keys")
+	verityMode(t, "disabled")
 }
 
 func TestSettingTheKeysReplacesThemWhole(t *testing.T) {

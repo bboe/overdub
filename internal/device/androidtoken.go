@@ -64,19 +64,28 @@ func androidAlexaToken() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", accountDBVar, err)
 	}
-	marker := string(wrapped)
-	if !strings.HasPrefix(marker, wrapMarker) {
-		return "", fmt.Errorf("the encryption key is not %s-wrapped", wrapMarker)
-	}
-	rawWrapped, err := base64.StdEncoding.DecodeString(marker[len(wrapMarker):])
-	if err != nil {
-		return "", fmt.Errorf("the wrapped key is not base64: %w", err)
-	}
-	aesKey, err := unwrapKey(rawWrapped)
+	aesKey, err := dataKey(string(wrapped))
 	if err != nil {
 		return "", err
 	}
 	return aesUnpad(aesKey, blob)
+}
+
+const dataKeyLen = 16
+
+func dataKey(stored string) ([]byte, error) {
+	body, wrapped := strings.CutPrefix(stored, wrapMarker)
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(body))
+	if err != nil {
+		return nil, fmt.Errorf("the encryption key is neither %s-wrapped nor base64: %w", wrapMarker, err)
+	}
+	if wrapped {
+		return unwrapKey(raw)
+	}
+	if len(raw) != dataKeyLen {
+		return nil, fmt.Errorf("the encryption key is %d bytes, want %d", len(raw), dataKeyLen)
+	}
+	return raw, nil
 }
 
 func onlyToken(accounts []string, token func(id string) ([]byte, bool, error)) ([]byte, error) {

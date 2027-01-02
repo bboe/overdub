@@ -293,9 +293,10 @@ func TestTheSensorTickRespectsTheFloor(t *testing.T) {
 	if floor < esphome.MinSensorTick {
 		floor = esphome.MinSensorTick
 	}
-	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() + device.EqualizerReadBudget() +
+	if budget := device.RegistrationReadBudget() + device.BluetoothReadBudget() +
+		device.EqualizerReadBudget() + device.SpatialReadBudget() +
 		time.Duration(len(alexaSettings(false, nil)))*device.AlexaSettingReadBudget(); budget >= floor {
-		t.Errorf("the registration, the Bluetooth device, the equalizer and Alexa's settings are read every %v and may take "+
+		t.Errorf("the registration, the Bluetooth device, the equalizer, the spatial enhancement and Alexa's settings are read every %v and may take "+
 			"%v between them, so a slow read delays the tick behind it", floor, budget)
 	}
 }
@@ -1004,6 +1005,18 @@ func TestAnIdleBluetoothSpeakerKeepsItsRateOnAndroid(t *testing.T) {
 }
 
 type noPlayer struct{ sendspin.Player }
+
+func TestOnlyTheEchoStudioOffersOneRate(t *testing.T) {
+	was := deviceBoard
+	defer func() { deviceBoard = was }()
+	for board, want := range map[string][]int{"octave": {sendspin.StreamRate}, "donut": nil, "cupcake": nil} {
+		deviceBoard = board
+		client := sendspinClient("kitchen", "00:00:00:00:00:01", sendspin.Keys{}, nil, nil, noPlayer{}, nil, 0, true, nil)
+		if got := client.Config.Rates; !slices.Equal(got, want) {
+			t.Errorf("%s offers %v Hz, want %v", board, got, want)
+		}
+	}
+}
 
 func TestTheClientAsksForTheRateOfTheRoute(t *testing.T) {
 	wasAndroid, wasRouted := onAndroid, bluetoothRouted
@@ -2117,4 +2130,39 @@ func TestTheGroupIsPassedOnWithoutTheSwitchLocked(t *testing.T) {
 		toggle.mu.Unlock()
 	}
 	toggle.groupFor(client)("playing")
+}
+
+func TestVoiceModesNeedAnUnlockThatLasts(t *testing.T) {
+	was := deviceSealed
+	defer func() { deviceSealed = was }()
+	for _, c := range []struct{ lipc, android, sealed, want bool }{
+		{lipc: true, want: true},
+		{android: true, want: true},
+		{lipc: true, sealed: true},
+		{android: true, sealed: true},
+		{},
+	} {
+		deviceSealed = c.sealed
+		if got := voiceOffered(c.lipc, c.android); got != c.want {
+			t.Errorf("%+v: voice offered %v", c, got)
+		}
+	}
+}
+
+type offers struct{ keysOmitted, restart bool }
+
+func (o *offers) OmitADBKeys()      { o.keysOmitted = true }
+func (o *offers) UseRestart(func()) { o.restart = true }
+
+func TestASealedEchoOffersNeitherARestartNorItsKeys(t *testing.T) {
+	was := deviceSealed
+	defer func() { deviceSealed = was }()
+	for sealed, want := range map[bool]offers{true: {keysOmitted: true}, false: {restart: true}} {
+		deviceSealed = sealed
+		var got offers
+		offerRestart(&got, func() {})
+		if got != want {
+			t.Errorf("sealed %v: got %+v, want %+v", sealed, got, want)
+		}
+	}
 }

@@ -47,6 +47,22 @@ func TestTheAndroidTokenIsDecryptedWithTheKeystoreKey(t *testing.T) {
 	}
 }
 
+func TestAnUnwrappedDataKeyNeedsNoKeystore(t *testing.T) {
+	old := unwrapKey
+	t.Cleanup(func() { unwrapKey = old })
+	unwrapKey = func([]byte) ([]byte, error) {
+		t.Error("the keystore was asked for a key that is not wrapped")
+		return nil, nil
+	}
+	key, err := dataKey(base64.StdEncoding.EncodeToString(testAESKey) + "\n")
+	if err != nil || !bytes.Equal(key, testAESKey) {
+		t.Errorf("dataKey = %v, %v, want the stored key", key, err)
+	}
+	if _, err := dataKey("AES-GCM+AAAA"); err == nil {
+		t.Error("a marker nobody knows was read as a key")
+	}
+}
+
 func TestTheHelperIsStagedOnlyWhenItDiffers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "keyunwrap.jar")
 	if err := os.WriteFile(path, []byte("older"), 0o600); err != nil {

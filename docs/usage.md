@@ -132,7 +132,8 @@ The name:
   keeps the `-name` it was given.
 
 The first install reboots the Dot once, because init reads `overdub.rc` only
-at boot. After that, the installer starts or restarts the daemon itself. It is
+at boot. An [Echo with a temporary root](#an-echo-with-a-temporary-root) is
+never rebooted. After that, the installer starts or restarts the daemon itself. It is
 supervised. If it dies, the grab is released and the action button goes back
 to Alexa.
 
@@ -140,6 +141,26 @@ A daemon start usually plays Alexa's microphone-on sound once, or
 microphone-off when the microphones are muted. The daemon restarts Alexa's key
 reader, and the reader announces the microphone state as it starts.
 docs/button.md says why.
+
+## An Echo with a temporary root
+
+The Echo Studio (1st Generation) has no unlock, so its root ends at a reboot.
+The installer sees that by itself and works differently:
+
+- You need root adb first: `adb shell id` must say `uid=0`. firebreak does not
+  do this for the Echo Studio.
+- The installer writes nothing under `/system` and never reboots the Echo. It
+  starts the daemon at once.
+- **After a reboot or a power cut, overdub does not come back.** Alexa works as
+  before. Root the Echo again, then run the installer with the same name: the
+  keys, the pairing and the settings are still there.
+- An update from Amazon reboots the Echo, and can close the way to root. Nothing
+  here blocks one.
+- There are no `voice_mode`, `alexa_reply`, `assist_satellite` or `restart`
+  entities, and no `set_adb_keys` action. The voice modes would leave Alexa unable to answer after a power
+  cut. Alexa's session goes straight to Amazon.
+- `playing` reads `dialog` while Alexa listens, not only while she speaks.
+- Everything else works as on the other Echos.
 
 ## Running it by hand
 
@@ -161,7 +182,8 @@ node, `wlan0`, tcp/6053 and tcp/8928.
 ## Alexa's session
 
 Alexa's session runs through the daemon on its way to Amazon. Nothing turns this
-on or off: it happens on every Dot that installs the binary.
+on or off: it happens on every Dot that installs the binary, except an
+[Echo with a temporary root](#an-echo-with-a-temporary-root).
 
 Everything in the session is passed on unchanged, so Alexa answers as she did,
 and the daemon reads nothing out of what goes by.
@@ -236,7 +258,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | sensor | `cpu_temperature` | diagnostic | °C, the SoC's thermal zone |
 | sensor | `memory_available` | diagnostic | MiB an allocation could get |
 | sensor | `illuminance` | -- | lux, the light sensor (16) |
-| binary_sensor | `audio_jack` | diagnostic | on: a plug in the socket |
+| binary_sensor | `audio_jack` | diagnostic | on: a plug in the socket; "Line in" on an Echo Studio (20) |
 | sensor | `output_device` | diagnostic | `speaker`, `jack`, `bluetooth` (5) |
 | sensor | `bluetooth_device` | diagnostic | the connected speaker (5) |
 | sensor | `playing` | diagnostic | what is playing, or empty (6) |
@@ -253,6 +275,7 @@ Each entity id is `<domain>.<name>_<suffix>`.
 | switch | `start_of_request_sound`, `end_of_request_sound` | config | on: Alexa plays a sound (19) |
 | switch | `guard_detection_sound` | config | on: Alexa plays a sound when Guard detects a sound (19) |
 | switch | `gradually_increase_alarm_volume` | config | on: an alarm starts quietly and gets louder (19) |
+| switch | `stereo_spatial_enhancement` | control | Echo Studio only (21) |
 | select | `voice_mode` | config | starts `pass through` (13) |
 | switch | `bluetooth_speaker_connected` | config | on: sound goes to the speaker (17) |
 | button | `pair_bluetooth_speaker` | config | pairs a speaker (17) |
@@ -326,20 +349,26 @@ Each entity id is `<domain>.<name>_<suffix>`.
 17. See [A Bluetooth speaker](#a-bluetooth-speaker).
 18. The Echo's own equalizer, the one the Alexa app sets. 0 is flat. A change
     made by voice or in the Alexa app appears here, and the Alexa app shows a
-    change made here. Survives a reboot. While Alexa has no internet, a change
-    made here holds only until she next starts or changes a level, and the app
-    does not show it. The Echo Input does not list them.
+    change made here. Survives a reboot, which was not tried on the Echo
+    Studio. While Alexa has no internet, a change made here does not show in the
+    app. Except on the Echo Studio, it then holds only until she next starts or
+    changes a level. The Echo Input does not list them.
 19. Alexa's own settings. A change made here also changes them for Alexa, and one
     made in the Alexa app appears here. An app that is already open can keep
     showing the old value. Closing it and opening it again shows the new one.
-    They survive a reboot. The Echo Input does not list `do_not_disturb`, which
-    only the app can change there. It keeps one alarm volume for the jack, one
-    for Bluetooth and one for when nothing is connected, so set it with the
-    speaker connected. Home Assistant shows the one in use, and the app can show
-    an old one after the connection changes.
+    They survive a reboot. The Echo Studio does not list them. The Echo Input
+    does not list `do_not_disturb`, which only the app can change there. It keeps
+    one alarm volume for the jack, one for Bluetooth and one for when nothing is
+    connected, so set it with the speaker connected. Home Assistant shows the one
+    in use, and the app can show an old one after the connection changes.
     `guard_detection_sound` is "Guard: Selected Sound Detection" in the app. It
     does not turn on Guard or its detection. `gradually_increase_alarm_volume`
     does not change timers.
+20. The Echo Studio's socket takes sound in, by a 3.5 mm or an optical cable,
+    and plays none out. So `output_device` is never `jack` there.
+21. The setting of that name in the Alexa app. Set through Alexa, as the
+    equalizer is, and a change made in the app appears here. Whether it survives
+    a reboot was not tried.
 
 The Sendspin entities are listed only when the Dot could read or create its
 Sendspin identity.
@@ -349,7 +378,7 @@ Sendspin identity.
 | every | reads | when |
 |---|---|---|
 | 60 seconds | uptime, signal, light | always |
-| 60 seconds | registration, Bluetooth device, equalizer, Alexa's settings | subscribed |
+| 60 seconds | registration, Bluetooth device, equalizer, spatial enhancement, Alexa's settings | subscribed |
 | 2.5 seconds | volume, jack, route, temperature, memory, mic | subscribed |
 | 500 ms | whether the speaker is playing | subscribed |
 
@@ -383,7 +412,7 @@ Sendspin identity.
 - The first key press lifts the mute and moves nothing. The next moves the
   volume.
 - A Home Assistant slider moved while muted sets the level and leaves the mute
-  on. On the Echo Input, which has no volume keys, it lifts the mute.
+  on. On the Echo Input and the Echo Studio it lifts the mute.
 - While muted, nothing else on the Dot sees a volume key. Alexa's advanced
   factory reset (mute and volume down held) cannot complete.
 

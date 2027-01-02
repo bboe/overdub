@@ -228,6 +228,7 @@ type Config struct {
 	SetVolume      func(percent int)
 	SetMute        func(on bool)
 	OutputRate     func() int
+	Rates          []int
 	Elsewhere      func() bool
 	Group          func(state string)
 }
@@ -253,9 +254,16 @@ func offeredPairMethods() map[string]pairMethod {
 
 func supportedRoles() []string { return []string{rolePlayerV1, roleControllerV1} }
 
-func supportedFormats() []audioFormat {
+func (c Config) rates() []int {
+	if c.Rates != nil {
+		return c.Rates
+	}
+	return streamRates()
+}
+
+func supportedFormats(rates []int) []audioFormat {
 	var out []audioFormat
-	for _, rate := range streamRates() {
+	for _, rate := range rates {
 		for _, codec := range []string{codecFLAC, codecPCM} {
 			out = append(out, audioFormat{
 				Codec:      codec,
@@ -279,7 +287,7 @@ func (c Config) hello() clientHello {
 		SupportedRoles:       supportedRoles(),
 		SupportedPairMethods: offeredPairMethods(),
 		PlayerSupport: &playerSupport{
-			SupportedFormats: supportedFormats(),
+			SupportedFormats: supportedFormats(c.rates()),
 			BufferCapacity:   c.BufferCapacity,
 		},
 		UnpairedAccess: unpairedAccess{Enabled: c.UnpairedAccess},

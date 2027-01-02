@@ -92,6 +92,38 @@
   keeps the pid, and `ps` reads `/system/bin/runcon` for that moment. 3 of 24
   starts showed it there. The installer then said the daemon did not start.
 
+## A sealed system
+
+- octave has no unlock. Its root adb comes from a kernel exploit and lasts
+  until the next reboot, and verity still checks `/system`.
+- `ro.boot.veritymode` is the signal. It reads `enforcing` there and `disabled`
+  on biscuit, radar, donut and cupcake after firebreak's unlock. The daemon and
+  the installer both ask it, not the model: an octave with a real unlock would
+  then install as the others do.
+- Only `disabled` counts as unlocked. The installer looks for a known value on a
+  line of its own, because adb can add a line, and stops when it finds none.
+- A daemon that cannot read the property, or reads it empty, exits, and the loop
+  starts it again 5 seconds later. A wrong guess either way does harm: a write
+  to a sealed `/system`, or an unlocked Echo whose Alexa has no relay.
+- A write to a sealed `/system` could stop the Echo starting at all. So there is
+  no `.rc` file, and the installer never remounts `/` or reboots. In the daemon,
+  the reboot, the write and a change of the adb keys each refuse a sealed system
+  themselves.
+- The installer starts the boot script itself, with `setsid`, so the loop
+  outlives the adb session. It sets the loop's `oom_score_adj` to -1000 first,
+  and the daemon inherits it.
+- With no service to ask, the loop is found by its full command line among the
+  `sh` processes. To restart, the installer kills the loop and then the daemon,
+  and waits for both to go before it starts another. An adb that failed is not
+  read as gone.
+- Killed with SIGKILL, the daemon was back within 8 seconds.
+- The keys and the settings are in `/data`, so they survive the reboot that ends
+  the daemon. After a new root, the same install starts it again.
+- The daemon does not offer the restart button, nor the voice modes, nor
+  `set_adb_keys`: docs/voice.md and docs/device.md have why.
+- `--uninstall` leaves `/data/misc/adb/adb_keys` alone. There is no `/adb_keys`
+  from firebreak, so that file can hold the only key that opens adb.
+
 ## Going back after an update
 
 - An update leaves the binary it replaced at `bin/overdub.prev`. It also
@@ -400,7 +432,8 @@ before it writes.
    loopback rules every 30 seconds, and `tcp/8928` while Sendspin is on, so an
    earlier delete would be undone. Each rule is deleted in a loop,
    because the chain is not ours alone, then read back. A rule left behind is
-   reported, not failed on: nothing listens behind it, and a reboot clears it.
+   reported, not failed on: nothing listens behind it, and another run removes
+   it.
    The `OUTPUT` rule that cuts Amazon's hybrid engine off in `intercept` goes
    the same way.
 7. Clear every `persist.overdub.*` property and remove its file, then read

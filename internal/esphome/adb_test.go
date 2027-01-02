@@ -59,6 +59,20 @@ func TestTheSensorPollPutsTheRuleBack(t *testing.T) {
 	}
 }
 
+func TestOmittedADBKeysAreNotListed(t *testing.T) {
+	s := testServer(t, testPSK(t))
+	s.OmitADBKeys()
+	for _, entity := range listed(t, s) {
+		if entity[0].num == uint64(msgListService) && string(entity[1].data) == "set_adb_keys" {
+			t.Error("set_adb_keys is still listed")
+		}
+	}
+	if err := s.handle(&conn{sock: fakeAddr{}}, msgExecuteService,
+		serviceCall(s.keyADBKeys, "none")); err != nil {
+		t.Errorf("a call to the omitted action gave %v", err)
+	}
+}
+
 func TestSetADBKeysIsAnActionWithOneTextArgument(t *testing.T) {
 	s := testServer(t, testPSK(t))
 	found := 0

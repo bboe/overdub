@@ -980,7 +980,7 @@ func (c *Client) watchOutput(session *Session, nc net.Conn, stop <-chan struct{}
 			}
 			if c.bluetooth.Load() != told {
 				c.Play.Printf("sendspin: this dot's output runs at %d Hz, so it asked %q for"+
-					" audio at that rate", rate, name)
+					" audio at %d Hz", rate, name, c.format().SampleRate)
 			}
 			switch {
 			case c.elsewhere.Load() == toldElsewhere:
@@ -1033,7 +1033,7 @@ func (c *Client) state(session *Session, available bool) error {
 
 func (c *Client) format() *audioFormat {
 	rate := StreamRate
-	if c.bluetooth.Load() {
+	if c.bluetooth.Load() && slices.Contains(c.Config.rates(), BluetoothRate) {
 		rate = BluetoothRate
 	}
 	return &audioFormat{

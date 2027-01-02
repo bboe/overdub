@@ -368,7 +368,7 @@ func (u *Updater) install() error {
 	}
 	if !u.Rollback {
 		return errors.New("the boot script's loop cannot go back to this binary if the update" +
-			" fails; install this release with overdub-installer and reboot the Dot once")
+			" fails; install this release with overdub-installer, and reboot the Dot only if it says to")
 	}
 	log.Printf("update: installing %s", r.version)
 	u.publish(true, 0)

@@ -104,6 +104,28 @@ func (s *Server) OmitSpeaker() {
 	s.speakerless = true
 }
 
+func (s *Server) UseInputJack() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inputJack = true
+}
+
+func (s *Server) jackName() string {
+	if s.inputJack {
+		return "Line in"
+	}
+	return "Audio jack"
+}
+
+func (s *Server) jackRoute(occupied, known bool) (bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inputJack {
+		return false, true
+	}
+	return occupied, known
+}
+
 func (s *Server) route(btOn, btKnown, occupied, jackKnown bool) (string, bool) {
 	route, known := activeRoute(btOn, btKnown, occupied, jackKnown)
 	s.mu.Lock()

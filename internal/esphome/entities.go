@@ -30,6 +30,7 @@ const (
 	delayIcon = "mdi:timer-outline"
 
 	equalizerIcon = "mdi:equalizer"
+	spatialIcon   = "mdi:surround-sound"
 
 	commandIcon = "mdi:microphone-message"
 
@@ -186,7 +187,7 @@ func (s *Server) listEntities(conn *conn) error {
 		deviceClass string
 		icon        string
 	}{
-		{"audio_jack", s.keyJackOn, "Audio jack", "plug", ""},
+		{"audio_jack", s.keyJackOn, s.jackName(), "plug", ""},
 		{"alexa_registered", s.keyAlexa, "Alexa registered", "", alexaIcon},
 	} {
 		var entity pb
@@ -284,6 +285,9 @@ func (s *Server) listEntities(conn *conn) error {
 		return err
 	}
 	if err := s.listSettings(conn); err != nil {
+		return err
+	}
+	if err := s.listSpatial(conn); err != nil {
 		return err
 	}
 
@@ -401,15 +405,17 @@ func (s *Server) listEntities(conn *conn) error {
 		}
 	}
 
-	var keysArg pb
-	keysArg.str(1, "keys")
-	keysArg.u32(2, serviceArgString)
-	var keys pb
-	keys.str(1, "set_adb_keys")
-	keys.fixed32(2, s.keyADBKeys)
-	keys.sub(3, keysArg.b)
-	if err := s.send(conn, msgListService, keys.b); err != nil {
-		return err
+	if s.adbKeys != nil {
+		var keysArg pb
+		keysArg.str(1, "keys")
+		keysArg.u32(2, serviceArgString)
+		var keys pb
+		keys.str(1, "set_adb_keys")
+		keys.fixed32(2, s.keyADBKeys)
+		keys.sub(3, keysArg.b)
+		if err := s.send(conn, msgListService, keys.b); err != nil {
+			return err
+		}
 	}
 
 	if s.restart != nil {

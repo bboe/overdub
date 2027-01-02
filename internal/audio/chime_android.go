@@ -34,12 +34,13 @@ type Chime struct {
 	cut    float64
 	clip   atomic.Uint64
 	opened bool
+	linger linger
 	broken bool
 	taken  int
 	retry  time.Time
 }
 
-func NewChime(lagMS func(rate int) int) (*Chime, error) {
+func NewChime(lagMS func(rate int) int, lingers bool) (*Chime, error) {
 	if !open.CompareAndSwap(false, true) {
 		return nil, errors.New("audio: a chime is already open, and the player is process-wide")
 	}
@@ -60,6 +61,7 @@ func NewChime(lagMS func(rate int) int) (*Chime, error) {
 		errs:   errs,
 		output: newOutputFinder(),
 		lagMS:  lagMS,
+		linger: linger{on: lingers, bluetooth: func() bool { return overBluetooth(socketsPath) }},
 		stop:   make(chan struct{}),
 		done:   make(chan struct{}),
 	}
@@ -188,8 +190,14 @@ func (c *Chime) write() {
 		if !c.retune() {
 			return
 		}
-		if !c.mix.next(block) {
-			c.look()
+		streaming := c.Streaming()
+		if c.mix.next(block) {
+			if streaming {
+				c.linger.arm()
+			}
+		} else if c.look(); c.opened && c.linger.more() {
+			clear(block)
+		} else {
 			c.rest()
 			select {
 			case <-c.stop:

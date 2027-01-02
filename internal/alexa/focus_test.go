@@ -220,7 +220,7 @@ func TestAReleaseWithMoreFieldsStillReleases(t *testing.T) {
 
 func TestTheFollowerStartsAtTheMomentItIsStarted(t *testing.T) {
 	at := time.Unix(1794700000, 123456789)
-	argv := strings.Join(focusArgv(at), " ")
+	argv := strings.Join((&FocusWatcher{}).argv(at), " ")
 	if !strings.Contains(argv, "-T 1794700000.123 ") {
 		t.Errorf("logcat runs as %q, want it to start at 1794700000.123: -T 1 replays the"+
 			" newest line, and a channel taken in it may have been released while logcat"+
@@ -229,6 +229,9 @@ func TestTheFollowerStartsAtTheMomentItIsStarted(t *testing.T) {
 	if !strings.HasSuffix(argv, "-s PuffinApp GALACTUS") {
 		t.Errorf("logcat runs as %q, want the tag of each Alexa: without hers, the music"+
 			" never ducks on that Echo", argv)
+	}
+	if android := (&FocusWatcher{Android: true}).argv(at); android[len(android)-1] != "MediaFocusControl" {
+		t.Errorf("logcat runs as %q, want the tag Android logs focus under", android)
 	}
 	if !strings.Contains(argv, "-v threadtime") {
 		t.Errorf("logcat runs as %q, want threadtime: it prints the process id apart from"+
@@ -611,5 +614,77 @@ func TestAnAndroidAlexaThatGoesTakesHerYieldWithHer(t *testing.T) {
 		if got := l.last(); got != fullPercent {
 			t.Errorf("%s: a question with no reply left the music at %d%%, want %d%%", name, got, fullPercent)
 		}
+	}
+}
+
+const (
+	androidRequest = "12-30 10:19:34.424   672  1351 I MediaFocusControl:  AudioFocus  requestAudioFocus() from uid/pid 10044/%PID clientId=%CLIENT req=%REQ flags=0x0"
+	androidAbandon = "12-30 10:19:36.747   672  1134 I MediaFocusControl:  AudioFocus  abandonAudioFocus() from uid/pid 10044/%PID clientId=%CLIENT"
+	androidSpeech  = "android.media.AudioManager@426b37damazon.speech.util.AudioFocusHelper$2@ed8b272"
+	androidAlert   = "android.media.AudioManager@c150f4damazon.alexa.alerts.audioplayer.DefaultFocusChangeListener@22f2a02"
+	androidMusic   = "android.media.AudioManager@e56c870amazon.speech.jobscheduler.SimJobClient$FocusListener@2a5a7e9"
+)
+
+func androidLine(line, pid, client, req string) string {
+	return strings.NewReplacer("%PID", pid, "%CLIENT", client, "%REQ", req).Replace(line)
+}
+
+func TestAndroidsAudioFocusDucksForSpeechAndAlerts(t *testing.T) {
+	w, l := focusWatcher()
+	w.Android = true
+	w.line(androidLine(androidRequest, "1262", androidSpeech, "3"))
+	w.line(androidLine(androidRequest, "973", androidAlert, "3"))
+	w.line(androidLine(androidAbandon, "973", strings.Replace(androidAlert, "22f2a02", "a1565bd", 1), ""))
+	w.line(androidLine(androidAbandon, "973", androidAlert, ""))
+	w.line(androidLine(androidAbandon, "1262", androidSpeech, ""))
+	if got, want := l.heard(), []int{20, 10, 20, 100}; !slices.Equal(got, want) {
+		t.Errorf("levels %v, want %v", got, want)
+	}
+	if got, want := l.sounding(), []string{"dialog", "alert", "dialog", ""}; !slices.Equal(got, want) {
+		t.Errorf("sounds %v, want %v", got, want)
+	}
+}
+
+func TestAndroidsFullGainIsHerMusicAndDoesNotDuck(t *testing.T) {
+	w, l := focusWatcher()
+	w.Android = true
+	w.line(androidLine(androidRequest, "1205", androidMusic, "1"))
+	w.line(androidLine(androidAbandon, "1205", androidMusic, ""))
+	if got, want := l.playing(), []bool{true, false}; !slices.Equal(got, want) {
+		t.Errorf("music %v, want %v", got, want)
+	}
+	if got := l.heard(); len(got) != 0 {
+		t.Errorf("her music sent levels %v", got)
+	}
+}
+
+func TestTwoAndroidClientsHoldTheSameChannelApart(t *testing.T) {
+	w, l := focusWatcher()
+	w.Android = true
+	listening := strings.Replace(androidSpeech, "ed8b272", "d48f8ab", 1)
+	w.line(androidLine(androidRequest, "1262", androidSpeech, "3"))
+	w.line(androidLine(androidRequest, "1262", listening, "3"))
+	w.line(androidLine(androidAbandon, "1262", listening, ""))
+	if got, want := l.heard(), []int{20}; !slices.Equal(got, want) {
+		t.Errorf("one of 2 holders let go: levels %v, want %v", got, want)
+	}
+	w.line(androidLine(androidAbandon, "1262", androidSpeech, ""))
+	if got, want := l.heard(), []int{20, 100}; !slices.Equal(got, want) {
+		t.Errorf("both let go: levels %v, want %v", got, want)
+	}
+}
+
+func TestAnAndroidFocusHolderThatDiesIsReleased(t *testing.T) {
+	w, l := focusWatcher()
+	w.Android = true
+	w.alive = func(pid string) bool { return pid != "1205" }
+	w.line(androidLine(androidRequest, "1262", androidSpeech, "3"))
+	w.line(androidLine(androidRequest, "1205", androidMusic, "1"))
+	w.expire()
+	if got, want := l.playing(), []bool{true, false}; !slices.Equal(got, want) {
+		t.Errorf("music %v, want %v", got, want)
+	}
+	if got := l.last(); got != 20 {
+		t.Errorf("her live speech was dropped too: level %d", got)
 	}
 }

@@ -242,6 +242,7 @@ type Server struct {
 	delayWasSet bool
 	equalizer   *equalizer
 	settings    settings
+	spatial     *spatial
 	cpu         func() (float32, bool)
 	alexa       func() (bool, bool)
 	btDevice    func() (string, bool)
@@ -275,6 +276,7 @@ type Server struct {
 	replyMu sync.Mutex
 
 	satellite   bool
+	inputJack   bool
 	speakerless bool
 	voiceConn   *conn
 	turn        *Turn
@@ -751,7 +753,9 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 		case s.keyCommand:
 			s.commandLocked(conn, text)
 		case s.keyADBKeys:
-			s.setADBKeysLocked(conn, text)
+			if s.adbKeys != nil {
+				s.setADBKeysLocked(conn, text)
+			}
 		}
 		return nil
 
@@ -834,6 +838,9 @@ func (s *Server) handle(conn *conn, msgType int, payload []byte) error {
 			conn.noted = fmt.Sprintf("esphome api: %s switched sendspin %s",
 				conn.sock.RemoteAddr(), onOff(on))
 			s.sendspinSet(on)
+		}
+		if s.spatial != nil && key == entityKey("stereo_spatial_enhancement") {
+			s.setSpatialLocked(on)
 		}
 		if s.connectSpeaker != nil && key == s.keyBTOn {
 			conn.noted = fmt.Sprintf("esphome api: %s switched the bluetooth speaker %s",
@@ -1010,6 +1017,8 @@ func (s *Server) setVoiceLocked(conn *conn, choice string) {
 	default:
 	}
 }
+
+func (s *Server) OmitADBKeys() { s.adbKeys = nil }
 
 func (s *Server) setADBKeysLocked(conn *conn, text string) {
 	from := conn.sock.RemoteAddr()

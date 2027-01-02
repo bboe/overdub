@@ -19,11 +19,36 @@ const (
 	stuckWaits = 500
 )
 
+const lingerBlocks = 500
+
 const (
 	BlockFrames  = 480
 	BlockSamples = BlockFrames * ChimeChannels
 	BlockBytes   = BlockSamples * 2
 )
+
+type linger struct {
+	bluetooth func() bool
+	left      int
+	on        bool
+}
+
+func (l *linger) arm() {
+	if l.on {
+		l.left = lingerBlocks
+	}
+}
+
+func (l *linger) more() bool {
+	if l.left == lingerBlocks && !l.bluetooth() {
+		l.left = 0
+	}
+	if l.left == 0 {
+		return false
+	}
+	l.left--
+	return true
+}
 
 type source interface {
 	read(block []int16) (int, bool)
